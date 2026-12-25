@@ -1,0 +1,6 @@
+{"case_id":"B-01","actual":"invoice","latency_ms":89,"cost_usd":"0.00042"}
+{"case_id":"B-02","actual":"invoice","latency_ms":151,"cost_usd":"0.00035"}
+{"case_id":"A-03","actual":"abstain","latency_ms":87,"cost_usd":"0.00062"}
+{"case_id":"A-04","actual":"abstain","latency_ms":119,"cost_usd":"0.00032"}
+{"case_id":"D-05","actual":"export","latency_ms":155,"cost_usd":"0.00091"}
+{"case_id":"D-06","actual":"export","latency_ms":113,"cost_usd":"0.00042"}

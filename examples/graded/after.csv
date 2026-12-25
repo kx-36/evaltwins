@@ -1,0 +1,4 @@
+case_id,passed,status
+lookup,true,ok
+cancel,true,ok
+receipt,true,ok

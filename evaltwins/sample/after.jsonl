@@ -1,0 +1,6 @@
+{"case_id":"D-06","actual":"abstain","latency_ms":52,"cost_usd":"0.00025"}
+{"case_id":"B-01","actual":"refund","latency_ms":80,"cost_usd":"0.00031"}
+{"case_id":"B-02","actual":"invoice","latency_ms":81,"cost_usd":"0.00034"}
+{"case_id":"A-03","actual":"reset","latency_ms":72,"cost_usd":"0.00041"}
+{"case_id":"D-05","actual":"export","latency_ms":125,"cost_usd":"0.00043"}
+{"case_id":"A-04","actual":"reset","latency_ms":62,"cost_usd":"0.00029"}

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="description" content="Inspect paired AI evaluation results, trace regressions to source rows, and review a release decision locally.">
+<title>EvalTwins · __VERDICT__</title>
+<style>/*css*/</style>
+</head>
+<body>
+<header>
+ <div class="wrap top">
+  <a class="brand" href="https://github.com/kx-36/evaltwins" aria-label="EvalTwins on GitHub">
+   <svg width="38" height="36" viewBox="0 0 38 36" aria-hidden="true"><rect x="1" y="2" width="25" height="25" rx="7" fill="#99dec9"/><rect x="11" y="9" width="25" height="25" rx="7" fill="#064d49"/><path d="M17 21l4 4 8-9" stroke="#bffbe9" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg>
+   EvalTwins
+  </a>
+  <nav aria-label="Tools">
+   <a href="https://github.com/kx-36/evaltwins#use-your-own-results" data-zh="使用说明">How to use</a>
+   <button id="lang" class="bare" type="button">中文</button>
+   <button id="open" type="button" class="dark"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 13V2m-5 5 5-5 5 5M2 12v5h16v-5"/></svg><span data-zh="本机打开 JSON">Open JSON</span></button>
+   <input type="file" hidden id="file" accept=".json,application/json">
+  </nav>
+ </div>
+</header>
+<main class="wrap">
+ <noscript>Open report.md for the text summary. Enable JavaScript for the interactive viewer.</noscript>
+ <div id="error" role="alert" hidden></div>
+ <div class="tools">
+  <div class="demo"><label id="source" for="example"></label><select id="example" hidden aria-label="Example" data-label="示例"></select></div>
+  <button id="paste" type="button" aria-expanded="false" aria-controls="sheet" data-zh="粘贴表格">Paste table</button>
+  <p class="caption" data-zh="文件仅在浏览器内读取">Files stay in your browser</p>
+ </div>
+ <section id="sheet" hidden aria-labelledby="sheet-head">
+  <h2 id="sheet-head" data-zh="从 Excel 或表格复制">Copy from a spreadsheet</h2>
+  <label for="tsv" data-zh="粘贴带表头的列，用制表符分隔。前三列必填，后两列可从右侧省略。">Paste tab-separated columns with the header. The last two columns are optional, starting from the right.</label>
+  <code>case_id　before　after　critical　group</code>
+  <textarea id="tsv" rows="6" spellcheck="false" wrap="off" placeholder="case_id&#9;before&#9;after&#9;critical&#9;group"></textarea>
+  <p data-zh="结果可用 pass / fail、1 / 0、true / false、error、timeout、skipped。留空表示缺失。每题一次，最多 5,000 行。存在退步、关键失败、未完成或新版零通过时会拦截。">Use pass / fail, 1 / 0, true / false, error, timeout or skipped. Blank means missing. One trial per case, up to 5,000 rows. Any regression, critical failure, ungraded pair or zero candidate passes blocks the run.</p>
+  <p id="sheetError" role="alert" hidden></p>
+  <div class="sheet-actions">
+   <button type="button" id="compare" class="dark" data-zh="本机比较">Compare locally</button>
+   <button type="button" id="fill" data-zh="填入样例">Load sample</button>
+   <button type="button" id="cancel" class="bare" data-zh="关闭">Close</button>
+  </div>
+ </section>
+ <section class="summary" aria-labelledby="title">
+  <div class="decision">
+   <div id="state"></div>
+   <h1 id="title" tabindex="-1"></h1>
+   <div id="reasons"></div>
+  </div>
+  <div id="tracks"></div>
+ </section>
+ <details id="rules">
+  <summary><span data-zh="规则、成本与延迟">Rules, cost &amp; latency</span><span id="preview"></span></summary>
+  <div class="metrics" id="metrics"></div>
+  <div id="policy"></div>
+ </details>
+ <div class="section-top">
+  <h2><span data-zh="逐题对照">Case review</span><span id="total"></span></h2>
+  <button id="download" type="button" class="bare">
+   <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 1v11m-4-4 4 4 4-4M2 14v2h14v-2"/></svg>
+   <span data-zh="保存报告 JSON">Save report JSON</span>
+  </button>
+ </div>
+ <div class="filters">
+  <div id="changes" role="group" aria-label="Result" data-label="对照结果"></div>
+  <select id="group" data-label="分组" aria-label="Group"></select>
+  <input type="search" id="search" aria-label="Search case ID" data-label="搜索案例 ID" placeholder="Find case ID">
+ </div>
+ <div class="workspace">
+  <div id="cases">
+   <table><thead><tr><th data-zh="案例">Case</th><th data-zh="旧版">Before</th><th data-zh="新版">After</th><th data-zh="变化">Change</th></tr></thead><tbody id="rows"></tbody></table>
+   <p hidden id="empty" data-zh="没有匹配的案例，请更换筛选条件。">No matching cases. Change your filters.</p>
+   <div class="pager" id="pages" hidden><button id="prev" type="button" data-zh="上一页">Previous</button><span id="range"></span><button type="button" id="next" data-zh="下一页">Next</button></div>
+  </div>
+  <aside aria-live="polite" id="focus"></aside>
+ </div>
+ <footer><span id="note"></span><a href="https://github.com/kx-36/evaltwins">GitHub ↗</a></footer>
+</main>
+<script id="payload" type="application/json">__PAYLOAD__</script>
+<script>/*table*/
+/*js*/</script>
+</body>
+</html>

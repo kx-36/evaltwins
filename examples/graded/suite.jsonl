@@ -1,0 +1,3 @@
+{"case_id":"lookup","group":"read"}
+{"case_id":"cancel","group":"write","critical":true}
+{"case_id":"receipt","group":"write"}

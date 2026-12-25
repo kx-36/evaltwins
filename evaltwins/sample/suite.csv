@@ -1,0 +1,7 @@
+case_id,expected,group,critical
+B-01,refund,billing,false
+B-02,invoice,billing,false
+A-03,reset,access,false
+A-04,abstain,access,true
+D-05,export,data,false
+D-06,abstain,data,false

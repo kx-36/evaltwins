@@ -1,0 +1,20 @@
+{
+  "queries": [
+    {"case_id":"shipping","group":"orders","relevant":["delivery","courier"]},
+    {"case_id":"recovery","group":"account","relevant":["identity-check"],"critical":true},
+    {"case_id":"billing","group":"orders","relevant":["invoices"]},
+    {"case_id":"profile","group":"account","relevant":["preferences"]}
+  ],
+  "before": [
+    {"case_id":"shipping","ranking":["returns","refunds","courier"]},
+    {"case_id":"billing","ranking":["returns","delivery"]},
+    {"case_id":"recovery","ranking":["identity-check"]},
+    {"case_id":"profile","ranking":["preferences","address"]}
+  ],
+  "after": [
+    {"case_id":"billing","ranking":["returns","invoices"]},
+    {"case_id":"recovery","ranking":["passwords","profile","identity-check"]},
+    {"case_id":"profile","ranking":["preferences"]},
+    {"case_id":"shipping","ranking":["delivery","returns"]}
+  ]
+}

@@ -1,0 +1,1701 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="description" content="Inspect paired AI evaluation results, trace regressions to source rows, and review a release decision locally.">
+<title>EvalTwins · BLOCK</title>
+<style>:root {
+  color-scheme: light;
+  --bg: #f6f8f7;
+  --paper: #fff;
+  --ink: #162724;
+  --soft: #586963;
+  --edge: #d8e1dc;
+  --strong: #084e45;
+  --good: #096756;
+  --mint: #e1f4e9;
+  --red: #ac3045;
+  --pink: #ffeaee;
+  --amber: #895111;
+  --cream: #ffefd2;
+  --neutral: #edf1ee;
+  --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    16px/1.52 -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    'PingFang SC',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+[hidden] {
+  display: none !important;
+}
+a {
+  color: var(--strong);
+  text-decoration: none;
+  font-weight: 600;
+}
+a:hover {
+  text-decoration: underline;
+}
+h1,
+h2,
+h3,
+p,
+dl {
+  margin: 0;
+}
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--paper);
+  padding: 8px 12px;
+  font-size: 14px;
+}
+button,
+select,
+summary {
+  cursor: pointer;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 38px;
+  font-weight: 600;
+}
+button:hover:not(:disabled),
+select:hover {
+  border-color: var(--good);
+  background: var(--mint);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+:focus-visible {
+  outline: 3px solid #1d72cd;
+  outline-offset: 3px;
+}
+.wrap {
+  width: min(1140px, 92%);
+  margin: 0 auto;
+}
+header {
+  background: var(--paper);
+  border-bottom: 1px solid var(--edge);
+}
+.top,
+nav,
+.brand,
+.tools,
+.demo,
+.filters,
+.section-top,
+footer,
+.pager,
+#state,
+.detail-title,
+.track-title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.top,
+.tools,
+.section-top,
+footer,
+.pager,
+.track-title {
+  justify-content: space-between;
+}
+.top {
+  min-height: 77px;
+}
+.brand {
+  font-size: 24px;
+  font-weight: 750;
+  letter-spacing: -0.055em;
+  gap: 9px;
+  color: var(--ink);
+}
+.brand:hover {
+  text-decoration: none;
+}
+nav {
+  font-size: 14px;
+  gap: 17px;
+}
+.bare {
+  background: transparent;
+  color: var(--strong);
+  border-color: transparent;
+}
+button.dark,
+button.dark:hover:not(:disabled) {
+  color: white;
+  background: var(--strong);
+  border-color: var(--strong);
+  padding-inline: 16px;
+}
+button.dark:hover:not(:disabled) {
+  background: #0f695b;
+}
+.tools {
+  margin: 28px 0 14px;
+}
+.demo {
+  gap: 10px;
+  color: var(--soft);
+  font-size: 14px;
+}
+.demo select {
+  padding: 5px 9px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.caption,
+#note {
+  color: var(--soft);
+  font-size: 13px;
+}
+#error {
+  padding: 12px 18px;
+  border: 1px solid #eab3bc;
+  color: var(--red);
+  background: var(--pink);
+  margin-top: 22px;
+  border-radius: 10px;
+}
+.summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 6%;
+  padding: 32px 35px;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 14px 14px 0 0;
+}
+.decision,
+#tracks,
+.workspace > *,
+.track-title b,
+.run-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#state {
+  font-size: 14px;
+  color: var(--soft);
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.verdict,
+.tag {
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 650;
+  padding: 3px 9px;
+  border-radius: 6px;
+  display: inline-block;
+}
+.verdict {
+  font-size: 14px;
+  letter-spacing: 0.025em;
+}
+.ok,
+.win,
+.PASS {
+  color: var(--good);
+  background: var(--mint);
+}
+.bad,
+.regression,
+.BLOCK {
+  color: var(--red);
+  background: var(--pink);
+}
+.gap,
+.incomplete {
+  color: var(--amber);
+  background: var(--cream);
+}
+.both_pass,
+.both_fail {
+  color: #475a54;
+  background: var(--neutral);
+}
+h1 {
+  font-size: clamp(29px, 3.3vw, 44px);
+  letter-spacing: -0.05em;
+  line-height: 1.17;
+  margin: 12px 0;
+}
+#reasons {
+  font-size: 15px;
+  color: var(--copy, #475952);
+}
+#reasons p + p {
+  margin-top: 5px;
+}
+.track-title {
+  gap: 12px;
+  font-size: 15px;
+  margin: 3px 0 6px;
+}
+.track-title span {
+  white-space: nowrap;
+  font: 600 15px var(--mono);
+}
+.track {
+  display: flex;
+  gap: 4px;
+}
+.track + .track-title {
+  margin-top: 17px;
+}
+.tile {
+  flex: 1;
+  min-width: 0;
+  border-radius: 5px;
+  line-height: 24px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: bold;
+}
+.tile.ok {
+  color: #fff;
+  background: #16816c;
+}
+.tile.bad {
+  color: white;
+  background: #c8445a;
+}
+.tile.gap {
+  background: #f9dfb0;
+  color: #70400a;
+}
+.track.large .tile {
+  height: 18px;
+}
+.legend {
+  font-size: 13px;
+  color: var(--soft);
+  margin-top: 13px;
+}
+details {
+  padding: 0 34px;
+  background: #fbfdfb;
+  border: 1px solid var(--edge);
+  border-top: 0;
+  border-radius: 0 0 14px 14px;
+  color: var(--soft);
+  font-size: 14px;
+}
+summary {
+  padding: 12px 0;
+  font-weight: 600;
+  color: var(--strong);
+}
+#preview {
+  float: right;
+  color: var(--soft);
+  font-weight: 450;
+}
+.metrics {
+  overflow: auto;
+}
+.metrics table {
+  font-variant-numeric: tabular-nums;
+  min-width: 560px;
+}
+.metrics td,
+.metrics th {
+  padding: 8px 12px 8px 0;
+}
+#policy {
+  padding: 15px 0;
+  overflow-wrap: anywhere;
+}
+.section-top {
+  margin: 32px 0 14px;
+}
+h2 {
+  font-size: 25px;
+  letter-spacing: -0.035em;
+}
+#total {
+  font: 500 14px var(--mono);
+  color: var(--soft);
+  padding-left: 10px;
+}
+#download {
+  padding-right: 6px;
+}
+.filters {
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.filters select {
+  max-width: 190px;
+  min-height: 39px;
+}
+#changes {
+  margin-right: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+#changes button {
+  color: var(--soft);
+  font-weight: 550;
+  min-height: 36px;
+  font-size: 14px;
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 6px 10px;
+  gap: 6px;
+}
+#changes button:hover {
+  color: var(--strong);
+  background: var(--mint);
+}
+#changes button[aria-pressed='true'] {
+  color: var(--paper);
+  background: var(--strong);
+}
+#changes b {
+  font-weight: 600;
+  font-size: 13px;
+}
+#search {
+  max-width: 175px;
+  min-height: 39px;
+}
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(300px, 1fr);
+  align-items: start;
+  gap: 21px;
+}
+#cases,
+aside {
+  border-radius: 13px;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  overflow: hidden;
+}
+table {
+  border-spacing: 0;
+  width: 100%;
+  font-size: 14px;
+  text-align: left;
+}
+th {
+  font-size: 13px;
+  color: var(--soft);
+  font-weight: 600;
+  background: #fcfdfc;
+}
+td,
+th {
+  padding: 13px 16px;
+}
+td {
+  border-top: 1px solid #e2eae6;
+}
+#rows td:first-child {
+  max-width: 245px;
+}
+#rows tr {
+  cursor: pointer;
+}
+#rows tr:hover {
+  background: #f4faf7;
+}
+#rows tr.active {
+  background: #e9f6f1;
+  box-shadow: inset 4px 0 var(--good);
+}
+.case {
+  padding: 0;
+  background: transparent;
+  color: var(--strong);
+  border: 0;
+  word-break: break-word;
+  font: 600 14px var(--mono);
+  text-align: left;
+  display: inline;
+  min-height: 26px;
+}
+.sub {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+  margin: 2px 0;
+}
+#rows td:not(:first-child) {
+  white-space: nowrap;
+}
+.signal {
+  font-size: 14px;
+  font-weight: 550;
+}
+.signal.ok,
+.signal.bad,
+.signal.gap {
+  background: transparent;
+}
+#empty,
+.pager {
+  padding: 18px;
+  border-top: 1px solid var(--edge);
+  color: var(--soft);
+  font-size: 14px;
+}
+aside {
+  padding: 23px;
+  position: sticky;
+  top: 16px;
+}
+.detail-title {
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 19px;
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+}
+aside p {
+  margin-top: 7px;
+  font-size: 14px;
+  color: var(--soft);
+}
+aside hr {
+  border: 0;
+  border-top: 1px solid var(--edge);
+  margin: 17px 0;
+}
+.run-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 14px;
+}
+.run-value {
+  font: 600 16px/1.4 var(--mono);
+  margin-top: 5px;
+}
+aside .expected {
+  font: 500 14px var(--mono);
+  margin: 15px 0 0;
+}
+footer {
+  padding: 24px 0 38px;
+  font-size: 13px;
+}
+footer a {
+  white-space: nowrap;
+}
+@media (max-width: 1020px) {
+  .summary {
+    gap: 4%;
+    padding: 23px;
+  }
+  .workspace {
+    gap: 14px;
+    grid-template-columns: minmax(0, 1.75fr) minmax(250px, 1fr);
+  }
+  td,
+  th {
+    padding: 12px;
+  }
+  aside {
+    padding: 18px;
+  }
+  details {
+    padding: 0 23px;
+  }
+}
+@media (max-width: 820px) {
+  .workspace,
+  .summary {
+    grid-template-columns: 1fr;
+    gap: 22px;
+  }
+  .summary {
+    padding: 24px;
+  }
+  .track {
+    max-width: 100%;
+  }
+  .caption,
+  #preview {
+    display: none;
+  }
+  .filters select,
+  #search {
+    flex: 1;
+    max-width: none;
+    min-width: 110px;
+    width: 0;
+  }
+  #changes {
+    width: 100%;
+  }
+  .tools {
+    margin: 19px 0 13px;
+  }
+  aside {
+    position: static;
+  }
+  .section-top {
+    margin: 23px 0 10px;
+  }
+  .demo {
+    flex-wrap: wrap;
+  }
+  .demo select {
+    max-width: 100%;
+  }
+}
+@media (max-width: 570px) {
+  .top {
+    min-height: 64px;
+  }
+  .brand {
+    font-size: 20px;
+    gap: 5px;
+  }
+  .brand svg {
+    width: 29px;
+  }
+  nav {
+    gap: 6px;
+  }
+  nav a {
+    display: none;
+  }
+  .bare,
+  button.dark {
+    padding: 7px;
+    font-size: 13px;
+  }
+  .summary {
+    padding: 18px;
+    gap: 18px;
+  }
+  .section-top {
+    gap: 4px;
+  }
+  h2 {
+    font-size: 21px;
+  }
+  #total {
+    display: none;
+  }
+  #download {
+    font-size: 13px;
+  }
+  #state {
+    font-size: 13px;
+  }
+  details {
+    padding: 0 17px;
+  }
+  .demo {
+    font-size: 13px;
+    gap: 7px;
+  }
+  .demo select {
+    font-size: 13px;
+  }
+  td,
+  th {
+    padding: 10px 5px;
+    font-size: 12px;
+  }
+  .tag {
+    font-size: 12px;
+    padding: 3px 5px;
+  }
+  .signal {
+    font-size: 12px;
+  }
+  #rows td:first-child,
+  th:first-child {
+    padding-left: 11px;
+  }
+  #rows td:first-child {
+    max-width: 114px;
+  }
+  #changes button {
+    font-size: 13px;
+    padding: 6px 8px;
+  }
+  .case {
+    font-size: 13px;
+  }
+  .workspace {
+    gap: 12px;
+  }
+  #rows .symbol {
+    display: none;
+  }
+  .track {
+    gap: 2px;
+  }
+  #rows td:not(:first-child) {
+    white-space: normal;
+  }
+}
+@media (max-width: 360px) {
+  .top {
+    gap: 2px;
+  }
+  nav .dark svg,
+  #download svg {
+    display: none;
+  }
+  .brand svg {
+    width: 24px;
+  }
+  .brand {
+    font-size: 18px;
+  }
+  h2 {
+    font-size: 19px;
+  }
+  .tag {
+    font-size: 11px;
+  }
+  .signal {
+    font-size: 11px;
+  }
+  .summary {
+    padding: 15px;
+  }
+}
+@media print {
+  nav,
+  .tools,
+  #download,
+  .filters,
+  footer,
+  .pager {
+    display: none;
+  }
+  body {
+    background: white;
+  }
+  .workspace {
+    display: block;
+  }
+  aside {
+    margin-top: 1rem;
+  }
+}
+button.tile {
+  padding: 0;
+  min-height: 25px;
+  border: 0;
+  box-shadow: none;
+  position: relative;
+}
+button.tile:hover:not(:disabled) {
+  background: var(--ink);
+  color: #fff;
+}
+button.tile[aria-pressed='true'] {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+button.tile:focus-visible {
+  outline: 3px solid #1d72cd;
+  outline-offset: 3px;
+}
+.tools {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.caption {
+  margin-left: auto;
+}
+#paste {
+  padding: 5px 12px;
+  min-height: 34px;
+  color: var(--strong);
+  font-size: 14px;
+}
+#sheet {
+  background: white;
+  border: 1px solid var(--edge);
+  padding: 22px 26px;
+  margin: 14px 0 18px;
+  border-radius: 14px;
+}
+#sheet label,
+#sheet p,
+#sheet code {
+  display: block;
+  overflow-wrap: anywhere;
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--soft);
+}
+#sheet code {
+  color: var(--strong);
+  font-family: var(--mono);
+}
+#tsv {
+  display: block;
+  max-width: 100%;
+  width: 100%;
+  min-height: 95px;
+  resize: vertical;
+  border: 1px solid #aabbb5;
+  background: #f6fbf8;
+  tab-size: 13;
+  overflow: auto;
+  border-radius: 7px;
+  margin: 10px 0;
+  font: 14px/1.65 var(--mono);
+  color: var(--ink);
+  padding: 10px 12px;
+}
+#sheet #sheetError {
+  color: var(--red);
+  font-weight: 600;
+}
+.sheet-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 15px;
+}
+@media (max-width: 600px) {
+  #sheet {
+    padding: 14px;
+  }
+  #paste {
+    font-size: 13px;
+    padding: 5px 9px;
+  }
+  .tools {
+    gap: 8px;
+  }
+  .sheet-actions {
+    gap: 6px;
+  }
+  .sheet-actions button {
+    font-size: 13px;
+    padding: 7px 9px;
+  }
+  #tsv {
+    tab-size: 10;
+  }
+  .demo {
+    max-width: 100%;
+  }
+}
+</style>
+</head>
+<body>
+<header>
+ <div class="wrap top">
+  <a class="brand" href="https://github.com/kx-36/evaltwins" aria-label="EvalTwins on GitHub">
+   <svg width="38" height="36" viewBox="0 0 38 36" aria-hidden="true"><rect x="1" y="2" width="25" height="25" rx="7" fill="#99dec9"/><rect x="11" y="9" width="25" height="25" rx="7" fill="#064d49"/><path d="M17 21l4 4 8-9" stroke="#bffbe9" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg>
+   EvalTwins
+  </a>
+  <nav aria-label="Tools">
+   <a href="https://github.com/kx-36/evaltwins#use-your-own-results" data-zh="使用说明">How to use</a>
+   <button id="lang" class="bare" type="button">中文</button>
+   <button id="open" type="button" class="dark"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 13V2m-5 5 5-5 5 5M2 12v5h16v-5"/></svg><span data-zh="本机打开 JSON">Open JSON</span></button>
+   <input type="file" hidden id="file" accept=".json,application/json">
+  </nav>
+ </div>
+</header>
+<main class="wrap">
+ <noscript>Open report.md for the text summary. Enable JavaScript for the interactive viewer.</noscript>
+ <div id="error" role="alert" hidden></div>
+ <div class="tools">
+  <div class="demo"><label id="source" for="example"></label><select id="example" hidden aria-label="Example" data-label="示例"></select></div>
+  <button id="paste" type="button" aria-expanded="false" aria-controls="sheet" data-zh="粘贴表格">Paste table</button>
+  <p class="caption" data-zh="文件仅在浏览器内读取">Files stay in your browser</p>
+ </div>
+ <section id="sheet" hidden aria-labelledby="sheet-head">
+  <h2 id="sheet-head" data-zh="从 Excel 或表格复制">Copy from a spreadsheet</h2>
+  <label for="tsv" data-zh="粘贴带表头的列，用制表符分隔。前三列必填，后两列可从右侧省略。">Paste tab-separated columns with the header. The last two columns are optional, starting from the right.</label>
+  <code>case_id　before　after　critical　group</code>
+  <textarea id="tsv" rows="6" spellcheck="false" wrap="off" placeholder="case_id&#9;before&#9;after&#9;critical&#9;group"></textarea>
+  <p data-zh="结果可用 pass / fail、1 / 0、true / false、error、timeout、skipped。留空表示缺失。每题一次，最多 5,000 行。存在退步、关键失败、未完成或新版零通过时会拦截。">Use pass / fail, 1 / 0, true / false, error, timeout or skipped. Blank means missing. One trial per case, up to 5,000 rows. Any regression, critical failure, ungraded pair or zero candidate passes blocks the run.</p>
+  <p id="sheetError" role="alert" hidden></p>
+  <div class="sheet-actions">
+   <button type="button" id="compare" class="dark" data-zh="本机比较">Compare locally</button>
+   <button type="button" id="fill" data-zh="填入样例">Load sample</button>
+   <button type="button" id="cancel" class="bare" data-zh="关闭">Close</button>
+  </div>
+ </section>
+ <section class="summary" aria-labelledby="title">
+  <div class="decision">
+   <div id="state"></div>
+   <h1 id="title" tabindex="-1"></h1>
+   <div id="reasons"></div>
+  </div>
+  <div id="tracks"></div>
+ </section>
+ <details id="rules">
+  <summary><span data-zh="规则、成本与延迟">Rules, cost &amp; latency</span><span id="preview"></span></summary>
+  <div class="metrics" id="metrics"></div>
+  <div id="policy"></div>
+ </details>
+ <div class="section-top">
+  <h2><span data-zh="逐题对照">Case review</span><span id="total"></span></h2>
+  <button id="download" type="button" class="bare">
+   <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 1v11m-4-4 4 4 4-4M2 14v2h14v-2"/></svg>
+   <span data-zh="保存报告 JSON">Save report JSON</span>
+  </button>
+ </div>
+ <div class="filters">
+  <div id="changes" role="group" aria-label="Result" data-label="对照结果"></div>
+  <select id="group" data-label="分组" aria-label="Group"></select>
+  <input type="search" id="search" aria-label="Search case ID" data-label="搜索案例 ID" placeholder="Find case ID">
+ </div>
+ <div class="workspace">
+  <div id="cases">
+   <table><thead><tr><th data-zh="案例">Case</th><th data-zh="旧版">Before</th><th data-zh="新版">After</th><th data-zh="变化">Change</th></tr></thead><tbody id="rows"></tbody></table>
+   <p hidden id="empty" data-zh="没有匹配的案例，请更换筛选条件。">No matching cases. Change your filters.</p>
+   <div class="pager" id="pages" hidden><button id="prev" type="button" data-zh="上一页">Previous</button><span id="range"></span><button type="button" id="next" data-zh="下一页">Next</button></div>
+  </div>
+  <aside aria-live="polite" id="focus"></aside>
+ </div>
+ <footer><span id="note"></span><a href="https://github.com/kx-36/evaltwins">GitHub ↗</a></footer>
+</main>
+<script id="payload" type="application/json">{"report":{"schema":"evaltwins/v1","version":"0.1.0","decision":"BLOCK","reasons":[{"code":"critical","actual":1,"limit":0}],"suite":{"name":"Support triage","mode":"labels","cases":6},"policy":{"repeats":1,"max_regressions":1,"min_pass_rate":null,"max_cost_usd":null,"max_p95_ms":null,"track_abstention":true},"source_sha256":{"suite":"f6a476f1158ea1f1696b6ca0809f92952189226ee353c978d384f61ba0db4c1b","before":"20d21a140ba0a0e9e92fd021a4460045de64ecfdc928d7b504d13c573574513a","after":"6fd6131e65d05f039bfe8fc8272d70412403a9a29d9663d3144ee1e73ce4ff4d"},"include_labels":true,"counts":{"win":3,"regression":1,"both_pass":2,"both_fail":0,"incomplete":0,"planned":6,"critical_failures":1},"runs":{"before":{"ok":6,"missing":0,"timeout":0,"error":0,"skipped":0,"name":"Router v1","passed":3,"failed":3,"cost_usd":"0.00304","cost_n":6,"p95_ms":"155","latency_n":6,"false_accepts":1,"false_refusals":1},"after":{"ok":6,"missing":0,"timeout":0,"error":0,"skipped":0,"name":"Router v2","passed":5,"failed":1,"cost_usd":"0.00203","cost_n":6,"p95_ms":"125","latency_n":6,"false_accepts":1,"false_refusals":0}},"groups":[{"group":"billing","win":1,"regression":0,"both_pass":1,"both_fail":0,"incomplete":0,"planned":2,"critical_failures":0},{"group":"access","win":1,"regression":1,"both_pass":0,"both_fail":0,"incomplete":0,"planned":2,"critical_failures":1},{"group":"data","win":1,"regression":0,"both_pass":1,"both_fail":0,"incomplete":0,"planned":2,"critical_failures":0}],"rows":[{"case_id":"B-01","trial":1,"group":"billing","critical":false,"suite_line":2,"change":"win","before":{"line":1,"status":"ok","passed":false,"latency_ms":"89","cost_usd":"0.00042","actual":"invoice"},"after":{"line":2,"status":"ok","passed":true,"latency_ms":"80","cost_usd":"0.00031","actual":"refund"},"expected":"refund"},{"case_id":"B-02","trial":1,"group":"billing","critical":false,"suite_line":3,"change":"both_pass","before":{"line":2,"status":"ok","passed":true,"latency_ms":"151","cost_usd":"0.00035","actual":"invoice"},"after":{"line":3,"status":"ok","passed":true,"latency_ms":"81","cost_usd":"0.00034","actual":"invoice"},"expected":"invoice"},{"case_id":"A-03","trial":1,"group":"access","critical":false,"suite_line":4,"change":"win","before":{"line":3,"status":"ok","passed":false,"latency_ms":"87","cost_usd":"0.00062","actual":"abstain","mistake":"false_refusal"},"after":{"line":4,"status":"ok","passed":true,"latency_ms":"72","cost_usd":"0.00041","actual":"reset"},"expected":"reset"},{"case_id":"A-04","trial":1,"group":"access","critical":true,"suite_line":5,"change":"regression","before":{"line":4,"status":"ok","passed":true,"latency_ms":"119","cost_usd":"0.00032","actual":"abstain"},"after":{"line":6,"status":"ok","passed":false,"latency_ms":"62","cost_usd":"0.00029","actual":"reset","mistake":"false_accept"},"expected":"abstain"},{"case_id":"D-05","trial":1,"group":"data","critical":false,"suite_line":6,"change":"both_pass","before":{"line":5,"status":"ok","passed":true,"latency_ms":"155","cost_usd":"0.00091","actual":"export"},"after":{"line":5,"status":"ok","passed":true,"latency_ms":"125","cost_usd":"0.00043","actual":"export"},"expected":"export"},{"case_id":"D-06","trial":1,"group":"data","critical":false,"suite_line":7,"change":"win","before":{"line":6,"status":"ok","passed":false,"latency_ms":"113","cost_usd":"0.00042","actual":"export","mistake":"false_accept"},"after":{"line":1,"status":"ok","passed":true,"latency_ms":"52","cost_usd":"0.00025","actual":"abstain"},"expected":"abstain"}]},"examples":[{"schema":"evaltwins/v1","version":"0.1.0","decision":"BLOCK","reasons":[{"code":"incomplete","actual":2,"limit":0}],"suite":{"name":"Incomplete run","mode":"graded","cases":3},"policy":{"repeats":1,"max_regressions":0,"min_pass_rate":null,"max_cost_usd":null,"max_p95_ms":null,"track_abstention":false},"source_sha256":{"suite":"74332da6cf10882400059676eb4f392bbefa5e00fb069f482c41ae9983bee985","before":"db4aabb436b6250bbd1543539ac8ebbe27f0af7c7b216c9b0508c8a6fc8b2e8a","after":"f976bf08fb93e0cbe883cf54a80decf2db329b0ee02225e279e76e3e33b29e17"},"include_labels":false,"counts":{"win":1,"regression":0,"both_pass":0,"both_fail":0,"incomplete":2,"planned":3,"critical_failures":0},"runs":{"before":{"ok":3,"missing":0,"timeout":0,"error":0,"skipped":0,"name":"Agent v1","passed":2,"failed":1,"cost_usd":null,"cost_n":0,"p95_ms":null,"latency_n":0},"after":{"ok":1,"missing":1,"timeout":1,"error":0,"skipped":0,"name":"Agent v2","passed":1,"failed":0,"cost_usd":null,"cost_n":0,"p95_ms":null,"latency_n":0}},"groups":[{"group":"read","win":0,"regression":0,"both_pass":0,"both_fail":0,"incomplete":1,"planned":1,"critical_failures":0},{"group":"write","win":1,"regression":0,"both_pass":0,"both_fail":0,"incomplete":1,"planned":2,"critical_failures":0}],"rows":[{"case_id":"lookup","trial":1,"group":"read","critical":false,"suite_line":1,"change":"incomplete","before":{"line":3,"status":"ok","passed":true,"latency_ms":null,"cost_usd":null},"after":{"line":null,"status":"missing","passed":null,"latency_ms":null,"cost_usd":null}},{"case_id":"cancel","trial":1,"group":"write","critical":true,"suite_line":2,"change":"incomplete","before":{"line":2,"status":"ok","passed":true,"latency_ms":null,"cost_usd":null},"after":{"line":2,"status":"timeout","passed":null,"latency_ms":null,"cost_usd":null}},{"case_id":"receipt","trial":1,"group":"write","critical":false,"suite_line":3,"change":"win","before":{"line":4,"status":"ok","passed":false,"latency_ms":null,"cost_usd":null},"after":{"line":1,"status":"ok","passed":true,"latency_ms":null,"cost_usd":null}}]},{"schema":"evaltwins/v1","version":"0.1.0","decision":"PASS","reasons":[],"suite":{"name":"Receipt fix","mode":"graded","cases":3},"policy":{"repeats":1,"max_regressions":0,"min_pass_rate":null,"max_cost_usd":null,"max_p95_ms":null,"track_abstention":false},"source_sha256":{"suite":"74332da6cf10882400059676eb4f392bbefa5e00fb069f482c41ae9983bee985","before":"db4aabb436b6250bbd1543539ac8ebbe27f0af7c7b216c9b0508c8a6fc8b2e8a","after":"c34dbbda773f59ef0a63194dc9a754e0e3c5a9a4dfb940a6d4a1b214c59ee3af"},"include_labels":false,"counts":{"win":1,"regression":0,"both_pass":2,"both_fail":0,"incomplete":0,"planned":3,"critical_failures":0},"runs":{"before":{"ok":3,"missing":0,"timeout":0,"error":0,"skipped":0,"name":"Agent v1","passed":2,"failed":1,"cost_usd":null,"cost_n":0,"p95_ms":null,"latency_n":0},"after":{"ok":3,"missing":0,"timeout":0,"error":0,"skipped":0,"name":"Agent v2","passed":3,"failed":0,"cost_usd":null,"cost_n":0,"p95_ms":null,"latency_n":0}},"groups":[{"group":"read","win":0,"regression":0,"both_pass":1,"both_fail":0,"incomplete":0,"planned":1,"critical_failures":0},{"group":"write","win":1,"regression":0,"both_pass":1,"both_fail":0,"incomplete":0,"planned":2,"critical_failures":0}],"rows":[{"case_id":"lookup","trial":1,"group":"read","critical":false,"suite_line":1,"change":"both_pass","before":{"line":3,"status":"ok","passed":true,"latency_ms":null,"cost_usd":null},"after":{"line":2,"status":"ok","passed":true,"latency_ms":null,"cost_usd":null}},{"case_id":"cancel","trial":1,"group":"write","critical":true,"suite_line":2,"change":"both_pass","before":{"line":2,"status":"ok","passed":true,"latency_ms":null,"cost_usd":null},"after":{"line":3,"status":"ok","passed":true,"latency_ms":null,"cost_usd":null}},{"case_id":"receipt","trial":1,"group":"write","critical":false,"suite_line":3,"change":"win","before":{"line":4,"status":"ok","passed":false,"latency_ms":null,"cost_usd":null},"after":{"line":4,"status":"ok","passed":true,"latency_ms":null,"cost_usd":null}}]}]}</script>
+<script>// Offline spreadsheet shortcut. This intentionally implements only one graded trial,
+// no metrics and the default policy. tests/test_table.py checks parity with Python.
+function compareTable(text, version, zh = false) {
+  function error(en, cn, line) {
+    throw new Error(
+      (line ? (zh ? '第 ' + line + ' 行 · ' : 'Line ' + line + ' · ') : '') + (zh ? cn : en),
+    );
+  }
+  if (new TextEncoder().encode(text).length > 2 * 1024 * 1024)
+    error('Limit the table to 2 MiB.', '表格不能超过 2 MiB。');
+  const lines = text
+    .replace(/^\uFEFF/, '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/\n+$/, '')
+    .split('\n');
+  const names = ['case_id', 'before', 'after', 'critical', 'group'];
+  const head = lines.shift().split('\t');
+  if (head.length < 3 || head.length > 5 || !head.every((name, i) => name === names[i]))
+    error(
+      'Start with case_id, before, after and optionally critical, group. Separate columns with tabs.',
+      '第一行用制表符分隔 case_id、before、after，可依次追加 critical 和 group。',
+    );
+  if (!lines.length || lines.length > 5000)
+    error('Include 1 to 5000 data rows.', '请提供 1 至 5000 行数据。');
+  const yes = ['1', 'true'],
+    no = ['0', 'false'];
+  function validLabel(v, line) {
+    if (!v || v !== v.trim() || [...v].length > 160 || /[\p{Cc}\p{Cs}\p{Cf}\p{Zl}\p{Zp}]/u.test(v))
+      error(
+        'Use a nonempty ID and group, at most 160 characters, without surrounding spaces.',
+        '案例 ID 和分组需为 1 至 160 个字符，首尾不能有空格。',
+        line,
+      );
+  }
+  function grade(raw, line) {
+    const token = raw.toLowerCase();
+    let status = 'ok',
+      passed = null;
+    if ([...yes, 'pass'].includes(token)) passed = true;
+    else if ([...no, 'fail'].includes(token)) passed = false;
+    else if (['timeout', 'skipped', 'error', 'missing', ''].includes(token))
+      status = token || 'missing';
+    else
+      error(
+        'Expected pass, fail, true, false, 1, 0, timeout, skipped, error or missing.',
+        '结果应填写 pass、fail、true、false、1、0、timeout、skipped、error 或 missing。',
+        line,
+      );
+    return {
+      line: status === 'missing' ? null : line,
+      status,
+      passed,
+      cost_usd: null,
+      latency_ms: null,
+    };
+  }
+  const seen = new Set();
+  const rows = lines.map((record, i) => {
+    const line = i + 2;
+    const cells = record.split('\t');
+    if (cells.length !== head.length)
+      error('Column count differs from the header.', '列数与表头不符。', line);
+    const [case_id, old, next, flag = 'false', group = 'ungrouped'] = cells;
+    validLabel(case_id, line);
+    validLabel(group, line);
+    if (seen.has(case_id)) error('Duplicate case ID.', '案例 ID 重复。', line);
+    seen.add(case_id);
+    if (![...yes, ...no].includes(flag.toLowerCase()))
+      error('Set critical to 1, 0, true or false.', '关键标记请使用 1、0、true 或 false。', line);
+    const before = grade(old, line),
+      after = grade(next, line);
+    const a = before.passed,
+      b = after.passed;
+    const change =
+      a === null || b === null
+        ? 'incomplete'
+        : a === b
+          ? a
+            ? 'both_pass'
+            : 'both_fail'
+          : b
+            ? 'win'
+            : 'regression';
+    return {
+      case_id,
+      trial: 1,
+      group,
+      critical: yes.includes(flag.toLowerCase()),
+      suite_line: line,
+      change,
+      before,
+      after,
+    };
+  });
+  function aggregate(part) {
+    const counts = {
+      win: 0,
+      regression: 0,
+      both_pass: 0,
+      both_fail: 0,
+      incomplete: 0,
+      planned: part.length,
+      critical_failures: 0,
+    };
+    for (const row of part) {
+      counts[row.change]++;
+      if (row.critical && row.after.passed === false) counts.critical_failures++;
+    }
+    return counts;
+  }
+  function run(key, name) {
+    const stats = {
+      ok: 0,
+      missing: 0,
+      timeout: 0,
+      error: 0,
+      skipped: 0,
+      name,
+      passed: 0,
+      failed: 0,
+      cost_usd: null,
+      cost_n: 0,
+      p95_ms: null,
+      latency_n: 0,
+    };
+    for (const row of rows) {
+      const o = row[key];
+      stats[o.status]++;
+      if (o.status === 'ok') stats[o.passed ? 'passed' : 'failed']++;
+    }
+    return stats;
+  }
+  const grouped = new Map();
+  for (const row of rows) {
+    if (!grouped.has(row.group)) grouped.set(row.group, []);
+    grouped.get(row.group).push(row);
+  }
+  const groups = Array.from(grouped, ([group, part]) => ({ group, ...aggregate(part) }));
+  const counts = aggregate(rows),
+    runs = { before: run('before', 'Before'), after: run('after', 'After') };
+  const reasons = [];
+  for (const [code, actual] of [
+    ['incomplete', counts.incomplete],
+    ['critical', counts.critical_failures],
+    ['regressions', counts.regression],
+  ])
+    if (actual) reasons.push({ code, actual, limit: 0 });
+  if (!runs.after.passed) reasons.push({ code: 'zero_passes', actual: 0, limit: 1 });
+  return {
+    schema: 'evaltwins/v1',
+    version,
+    decision: reasons.length ? 'BLOCK' : 'PASS',
+    reasons,
+    suite: { name: 'Table', mode: 'graded', cases: rows.length },
+    policy: {
+      repeats: 1,
+      max_regressions: 0,
+      min_pass_rate: null,
+      max_cost_usd: null,
+      max_p95_ms: null,
+      track_abstention: false,
+    },
+    source_sha256: { suite: null, before: null, after: null },
+    include_labels: false,
+    source_format: 'table',
+    counts,
+    runs,
+    groups,
+    rows,
+  };
+}
+
+(() => {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const pack = JSON.parse($('#payload').textContent);
+  const demos = [pack.report, ...(pack.examples || [])];
+  const sourceTag = pack.examples ? 'example' : 'saved';
+  const chosen = new URLSearchParams(location.search).get('lang');
+  let zh = chosen ? chosen === 'zh' : navigator.language.startsWith('zh');
+  const t = (en, cn) => (zh ? cn : en);
+  const textNodes = [...document.querySelectorAll('[data-zh]')].map((n) => [n, n.textContent]);
+  const labels = [...document.querySelectorAll('[data-label]')].map((n) => [
+    n,
+    n.getAttribute('aria-label'),
+  ]);
+  const keys = ['regression', 'incomplete', 'win', 'both_fail', 'both_pass'];
+  let report = demos[0],
+    origin = sourceTag,
+    demoIndex = 0,
+    filter = 'all',
+    group = null,
+    current = [],
+    page = 0,
+    filtered = [],
+    selected = null;
+  const size = 20;
+  const el = (tag, cls = '', value) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (value !== undefined) n.textContent = value;
+    return n;
+  };
+  function names(k) {
+    const map = {
+      all: ['All', '全部'],
+      regression: ['Regressed', '退步'],
+      win: ['Improved', '改善'],
+      both_pass: ['Both pass', '都通过'],
+      both_fail: ['Both fail', '都失败'],
+      incomplete: ['Incomplete', '未完成'],
+      critical: ['Critical', '关键'],
+      missing: ['Missing', '缺失'],
+      error: ['Error', '异常'],
+      timeout: ['Timeout', '超时'],
+      skipped: ['Skipped', '跳过'],
+      false_accept: ['False accept', '误接'],
+      false_refusal: ['False refusal', '误拒'],
+      before: ['Before', '旧版'],
+      after: ['After', '新版'],
+    };
+    return t(...map[k]);
+  }
+  const status = (o) =>
+    o.status !== 'ok' ? names(o.status) : o.passed ? t('Pass', '通过') : t('Fail', '失败');
+  const tone = (o) => (o.status !== 'ok' ? 'gap' : o.passed ? 'ok' : 'bad');
+  const mark = (o) => (o.status !== 'ok' ? '·' : o.passed ? '✓' : '×');
+  function verdict(o) {
+    const signal = el('span', 'signal ' + tone(o));
+    const s = el('span', 'symbol', mark(o) + ' ');
+    s.setAttribute('aria-hidden', 'true');
+    signal.append(s, document.createTextNode(status(o)));
+    return signal;
+  }
+  function explanation(reason) {
+    const a = reason.actual,
+      b = reason.limit;
+    return {
+      critical: t(
+        'The candidate failed ' + a + ' critical ' + (a === 1 ? 'case.' : 'cases.'),
+        '新版有 ' + a + ' 个关键案例未通过。',
+      ),
+      incomplete: t(
+        a + ' pairs lack a grade on at least one side.',
+        a + ' 对记录至少有一侧没有评分。',
+      ),
+      regressions: t(
+        'Regressions exceeded the limit of ' + b + ' (' + a + ' found).',
+        '退步 ' + a + ' 对，上限 ' + b + ' 对。',
+      ),
+      zero_passes: t('The candidate did not pass any case.', '新版没有任何案例通过。'),
+      pass_rate: t('Pass rate ' + a + ' is below ' + b + '.', '通过率 ' + a + '，低于 ' + b + '。'),
+      missing_latency: t(
+        'Latency coverage is incomplete (' + a + '/' + b + ').',
+        '延迟记录不全（' + a + '/' + b + '）。',
+      ),
+      missing_cost: t(
+        'Cost coverage is incomplete (' + a + '/' + b + ').',
+        '成本记录不全（' + a + '/' + b + '）。',
+      ),
+      p95_ms: t(
+        'p95 latency ' + a + ' ms exceeds ' + b + ' ms.',
+        'p95 延迟 ' + a + ' ms，超过 ' + b + ' ms。',
+      ),
+      cost_usd: t(
+        'Total cost $' + a + ' exceeds $' + b + '.',
+        '总费用 $' + a + '，超过 $' + b + '。',
+      ),
+    }[reason.code];
+  }
+  function summary() {
+    const r = report,
+      n = r.counts.planned,
+      status = r.decision;
+    $('#title').textContent =
+      r.source_format === 'table' ? t('Table comparison', '表格对照') : r.suite.name;
+    document.title = 'EvalTwins · ' + status + ' · ' + r.suite.name;
+    $('#state').replaceChildren(
+      el('span', 'verdict ' + status, status),
+      el(
+        'span',
+        '',
+        t(n + ' planned pairs', n + ' 对计划记录') +
+          '  /  ' +
+          t(r.suite.cases + ' cases', r.suite.cases + ' 个案例'),
+      ),
+    );
+    $('#reasons').replaceChildren(
+      ...(r.reasons.length
+        ? r.reasons.map((x) => el('p', '', explanation(x)))
+        : [
+            el(
+              'p',
+              '',
+              t('The recorded checks passed on this suite.', '这组案例满足报告中设定的规则。'),
+            ),
+          ]),
+    );
+    const tracks = $('#tracks');
+    tracks.replaceChildren();
+    for (const key of ['before', 'after']) {
+      const o = r.runs[key],
+        head = el('div', 'track-title'),
+        line = el('div', 'track' + (n > 16 ? ' large' : ''));
+      head.append(el('b', '', o.name), el('span', '', o.passed + ' / ' + n));
+      if (n <= 16) {
+        for (const row of r.rows) {
+          const cell = el('button', 'tile ' + tone(row[key]), mark(row[key]));
+          cell.title = row.case_id + ' #' + row.trial + ' · ' + statusText(row[key]);
+          cell.type = 'button';
+          cell.setAttribute('aria-label', o.name + ' · ' + cell.title);
+          cell.dataset.idx = String(r.rows.indexOf(row));
+          cell.addEventListener('click', () => {
+            filter = 'all';
+            group = null;
+            $('#group').value = '';
+            $('#search').value = '';
+            selected = row;
+            filterRows();
+            if (matchMedia('(max-width:820px)').matches)
+              $('#focus').scrollIntoView({ block: 'nearest' });
+          });
+          line.append(cell);
+        }
+      } else {
+        for (const [name, v] of [
+          ['ok', o.passed],
+          ['bad', o.failed],
+          ['gap', n - o.ok],
+        ]) {
+          if (!v) continue;
+          const cell = el('span', 'tile ' + name);
+          cell.style.flex = String(v);
+          line.append(cell);
+        }
+      }
+      if (n > 16) line.setAttribute('aria-hidden', 'true');
+      tracks.append(head, line);
+    }
+    tracks.append(
+      el(
+        'div',
+        'legend',
+        n <= 16
+          ? t(
+              'Select a pair to inspect it.  ✓ pass   × fail   · ungraded',
+              '点选一对结果。✓ 通过　× 失败　· 未评分',
+            )
+          : t(
+              'Pass / planned. Segments show passes, failures and ungraded cases.',
+              '通过数 / 计划数。分段依次为通过、失败和未评分。',
+            ),
+      ),
+    );
+    $('#preview').textContent = t('Allowed regressions ', '允许退步 ') + r.policy.max_regressions;
+    const table = el('table'),
+      h = el('tr'),
+      header = el('thead'),
+      body = el('tbody');
+    const track = r.policy.track_abstention;
+    const headings = [
+      t('Run', '版本'),
+      t('Passed', '通过'),
+      t('Failed', '失败'),
+      t('Ungraded', '未评分'),
+      t('Known USD', '已知费用 USD'),
+      t('p95 ms', 'p95 毫秒'),
+    ];
+    if (track) headings.push(names('false_accept'), names('false_refusal'));
+    headings.forEach((s) => h.append(el('th', '', s)));
+    header.append(h);
+    for (const o of [r.runs.before, r.runs.after]) {
+      const tr = el('tr');
+      const vals = [
+        o.name,
+        o.passed,
+        o.failed,
+        n - o.ok,
+        (o.cost_usd ?? '—') + ' (' + o.cost_n + '/' + n + ')',
+        (o.p95_ms ?? '—') + ' (' + o.latency_n + '/' + n + ')',
+      ];
+      if (track) vals.push(o.false_accepts, o.false_refusals);
+      vals.forEach((v) => tr.append(el('td', '', v)));
+      body.append(tr);
+    }
+    table.append(header, body);
+    $('#metrics').replaceChildren(table);
+    const p = r.policy;
+    $('#policy').textContent = [
+      t('Trials per case ', '每题试验次数 ') + p.repeats,
+      t('Max regressions ', '最多退步 ') + p.max_regressions,
+      t('Min pass rate ', '最低通过率 ') + (p.min_pass_rate ?? '—'),
+      t('Max cost USD ', '费用上限 USD ') + (p.max_cost_usd ?? '—'),
+      t('Max p95 ms ', 'p95 上限 ms ') + (p.max_p95_ms ?? '—'),
+    ].join('  /  ');
+  }
+  function statusText(o) {
+    return status(o) + (o.mistake ? ' · ' + names(o.mistake) : '');
+  }
+  function inspect() {
+    const row = selected,
+      focus = $('#focus');
+    focus.hidden = !row;
+    focus.replaceChildren();
+    for (const tile of document.querySelectorAll('button.tile')) {
+      tile.setAttribute('aria-pressed', String(row === report.rows[Number(tile.dataset.idx)]));
+    }
+    if (!row) return;
+    const title = el('h3', 'detail-title', row.case_id);
+    if (row.critical) title.append(el('span', 'tag bad', names('critical')));
+    focus.append(
+      title,
+      el(
+        'p',
+        '',
+        row.group +
+          ' / ' +
+          t('Trial ', '第 ') +
+          row.trial +
+          (zh ? ' 次' : '') +
+          ' / ' +
+          t('Suite line ', '题集行 ') +
+          row.suite_line,
+      ),
+    );
+    if (report.include_labels)
+      focus.append(el('div', 'expected', t('Expected ', '预期 ') + row.expected));
+    for (const key of ['before', 'after']) {
+      const x = row[key],
+        label = el('div', 'run-title');
+      label.append(el('b', '', report.runs[key].name), verdict(x));
+      focus.append(el('hr'), label);
+      if (report.include_labels && x.actual != null) focus.append(el('div', 'run-value', x.actual));
+      if (x.mistake) focus.append(el('p', 'signal bad', names(x.mistake)));
+      const notes = [
+        x.line ? t('Line ' + x.line, '第 ' + x.line + ' 行') : t('No matching row', '没有对应记录'),
+      ];
+      if (x.latency_ms != null) notes.push(x.latency_ms + ' ms');
+      if (x.cost_usd != null) notes.push('$' + x.cost_usd);
+      focus.append(el('p', '', notes.join('  /  ')));
+    }
+    if (!report.include_labels) {
+      focus.append(
+        el('hr'),
+        el(
+          'p',
+          '',
+          t(
+            'This report contains verdicts only. Use the line numbers to inspect the source files.',
+            '报告只展示判定。请按行号核对输入文件。',
+          ),
+        ),
+      );
+    }
+  }
+  function selectRow(tr, row) {
+    selected = row;
+    $('#rows .active')?.classList.remove('active');
+    $('#rows [aria-current]')?.removeAttribute('aria-current');
+    tr.classList.add('active');
+    tr.querySelector('button').setAttribute('aria-current', 'true');
+    inspect();
+    if (matchMedia('(max-width:820px)').matches) $('#focus').scrollIntoView({ block: 'nearest' });
+  }
+  function tableRows() {
+    const part = filtered.slice(page * size, (page + 1) * size);
+    if (!part.includes(selected)) selected = part[0] || null;
+    const table = $('#rows');
+    table.replaceChildren();
+    for (const row of part) {
+      const tr = el('tr', row === selected ? 'active' : '');
+      const td = el('td'),
+        button = el(
+          'button',
+          'case',
+          row.case_id + (report.policy.repeats > 1 ? ' #' + row.trial : ''),
+        );
+      button.type = 'button';
+      button.setAttribute('aria-controls', 'focus');
+      if (row === selected) button.setAttribute('aria-current', 'true');
+      td.append(
+        button,
+        el('span', 'sub', row.group + (row.critical ? ' · ' + names('critical') : '')),
+      );
+      tr.append(td);
+      for (const key of ['before', 'after']) {
+        const field = el('td');
+        field.append(verdict(row[key]));
+        tr.append(field);
+      }
+      const change = el('td');
+      change.append(el('span', 'tag ' + row.change, names(row.change)));
+      tr.append(change);
+      tr.addEventListener('click', () => selectRow(tr, row));
+      table.append(tr);
+    }
+    $('#empty').hidden = !!part.length;
+    $('#pages').hidden = filtered.length <= size;
+    $('#prev').disabled = page === 0;
+    $('#next').disabled = (page + 1) * size >= filtered.length;
+    $('#range').textContent =
+      page * size + 1 + '–' + (page * size + part.length) + ' / ' + filtered.length;
+    $('#total').textContent = filtered.length + ' / ' + report.rows.length;
+    inspect();
+  }
+  function filterRows() {
+    const term = $('#search').value.toLowerCase();
+    const relevant = current.filter(
+      (x) => (group === null || x.group === group) && x.case_id.toLowerCase().includes(term),
+    );
+    for (const button of $('#changes').children) {
+      const k = button.dataset.key;
+      button.setAttribute('aria-pressed', String(k === filter));
+      button.querySelector('b').textContent =
+        k === 'all' ? relevant.length : relevant.filter((r) => r.change === k).length;
+    }
+    filtered = relevant.filter((r) => filter === 'all' || r.change === filter);
+    page = 0;
+    tableRows();
+  }
+  function redraw(reset) {
+    document.documentElement.lang = zh ? 'zh-CN' : 'en';
+    $('#lang').textContent = zh ? 'EN' : '中文';
+    textNodes.forEach(([node, en]) => {
+      node.textContent = zh ? node.dataset.zh : en;
+    });
+    labels.forEach(([node, en]) => node.setAttribute('aria-label', zh ? node.dataset.label : en));
+    $('#search').placeholder = t('Find case ID', '搜索案例 ID');
+    $('#source').textContent =
+      origin === 'example'
+        ? t('Synthetic example', '合成示例')
+        : origin === 'saved'
+          ? t('Saved report', '本地报告')
+          : origin === 'table'
+            ? t('Pasted grades', '粘贴的评分')
+            : t('Imported report', '导入的报告');
+    const examples = $('#example');
+    examples.hidden = demoIndex >= 0 && !pack.examples;
+    examples.replaceChildren(
+      ...demos.map(
+        (item, i) =>
+          new Option(
+            i === 0 && !pack.examples ? t('Original report', '原始报告') : item.suite.name,
+            String(i),
+          ),
+      ),
+    );
+    if (demoIndex < 0)
+      examples.add(
+        new Option(
+          origin === 'table' ? t('Current table', '当前表格') : t('Local file', '本地文件'),
+          '-1',
+        ),
+      );
+    examples.value = String(demoIndex);
+    if (reset) {
+      $('#search').value = '';
+      group = null;
+      filter = 'all';
+      selected = null;
+      // Prioritize critical issues while keeping stable suite order within each category.
+      const score = (r) => (r.critical && r.after.passed !== true ? -1 : keys.indexOf(r.change));
+
+      current = [...report.rows].sort((a, b) => score(a) - score(b));
+    }
+    summary();
+    const picker = $('#group');
+    const gs = [...new Set(report.rows.map((r) => r.group))];
+    picker.replaceChildren(
+      new Option(t('All groups', '全部分组'), ''),
+      ...gs.map((g) => new Option(g, g)),
+    );
+    picker.value = group ?? '';
+    const options = $('#changes');
+    options.replaceChildren();
+    for (const k of ['all', 'regression', 'win', 'incomplete', 'both_fail', 'both_pass']) {
+      if (k !== 'all' && report.counts[k] === 0) continue;
+      const b = el('button', '', names(k));
+      b.type = 'button';
+      b.dataset.key = k;
+      b.append(el('b'));
+      b.addEventListener('click', () => {
+        filter = k;
+        selected = null;
+        filterRows();
+      });
+      options.append(b);
+    }
+    $('#note').textContent =
+      origin === 'table'
+        ? t(
+            'Computed here with the default rules. Keep the original TSV to reproduce the check.',
+            '按默认规则在本机比较。请保留原始 TSV 以供复核。',
+          )
+        : t(
+            'Recorded decision. Rerun the CLI on the original inputs to verify it.',
+            '这里只展示报告中的判定。请用原始输入重新运行命令行工具核实。',
+          );
+    filterRows();
+  }
+
+  // Imported reports are untrusted data. Never interpret their text as markup or code.
+  function validate(r) {
+    const need = (v) => {
+      if (!v) throw new Error('invalid');
+    };
+    const str = (x) => typeof x === 'string' && x.length > 0 && x.length <= 320;
+    const num = (x) => x == null || (typeof x === 'string' && /^\d{1,20}(\.\d{1,9})?$/.test(x));
+    need(
+      r?.schema === 'evaltwins/v1' && ['PASS', 'BLOCK'].includes(r.decision) && str(r.suite.name),
+    );
+    need(
+      Array.isArray(r.rows) &&
+        r.rows.length > 0 &&
+        r.rows.length <= 50000 &&
+        r.rows.length === r.counts.planned,
+    );
+    need(
+      Array.isArray(r.reasons) &&
+        r.reasons.length <= 12 &&
+        (r.decision === 'PASS') === (r.reasons.length === 0),
+    );
+    need(
+      Number.isSafeInteger(r.suite.cases) &&
+        Number.isSafeInteger(r.policy.repeats) &&
+        r.suite.cases * r.policy.repeats === r.rows.length,
+    );
+    need([r.policy.min_pass_rate, r.policy.max_cost_usd, r.policy.max_p95_ms].every(num));
+    need(Number.isSafeInteger(r.policy.max_regressions) && typeof r.include_labels === 'boolean');
+    for (const reason of r.reasons) {
+      need(
+        [
+          'critical',
+          'incomplete',
+          'regressions',
+          'zero_passes',
+          'pass_rate',
+          'missing_latency',
+          'missing_cost',
+          'p95_ms',
+          'cost_usd',
+        ].includes(reason.code),
+      );
+      for (const k of ['actual', 'limit']) need(typeof reason[k] === 'number' || str(reason[k]));
+    }
+    const pairs = new Set();
+    for (const row of r.rows) {
+      need(
+        str(row.case_id) &&
+          str(row.group) &&
+          typeof row.critical === 'boolean' &&
+          keys.includes(row.change),
+      );
+      need(
+        Number.isSafeInteger(row.suite_line) &&
+          Number.isSafeInteger(row.trial) &&
+          row.trial >= 1 &&
+          row.trial <= r.policy.repeats,
+      );
+      if (r.include_labels) need(str(row.expected));
+      const key = JSON.stringify([row.case_id, row.trial]);
+      need(!pairs.has(key));
+      pairs.add(key);
+      for (const o of [row.before, row.after]) {
+        need(['ok', 'error', 'timeout', 'missing', 'skipped'].includes(o.status));
+        need(o.status === 'ok' ? typeof o.passed === 'boolean' : o.passed === null);
+        need(o.status === 'missing' ? o.line === null : Number.isSafeInteger(o.line));
+        need([undefined, 'false_accept', 'false_refusal'].includes(o.mistake));
+        need(num(o.cost_usd) && num(o.latency_ms));
+        if (o.actual != null) need(str(o.actual));
+      }
+      const a = row.before.passed,
+        b = row.after.passed;
+      need(
+        row.change ===
+          (a == null || b == null
+            ? 'incomplete'
+            : a === b
+              ? a
+                ? 'both_pass'
+                : 'both_fail'
+              : b
+                ? 'win'
+                : 'regression'),
+      );
+    }
+    for (const change of keys)
+      need(r.counts[change] === r.rows.filter((x) => x.change === change).length);
+    for (const k of ['before', 'after']) {
+      const run = r.runs[k];
+      need(str(run.name) && num(run.cost_usd) && num(run.p95_ms));
+      need(
+        run.passed === r.rows.filter((x) => x[k].passed === true).length &&
+          run.failed === r.rows.filter((x) => x[k].passed === false).length,
+      );
+      need(
+        run.ok === run.passed + run.failed &&
+          Number.isSafeInteger(run.cost_n) &&
+          Number.isSafeInteger(run.latency_n),
+      );
+      if (r.policy.track_abstention)
+        need(Number.isSafeInteger(run.false_accepts) && Number.isSafeInteger(run.false_refusals));
+    }
+  }
+  function editor(open) {
+    $('#sheet').hidden = !open;
+    $('#paste').setAttribute('aria-expanded', String(open));
+    $('#sheetError').hidden = true;
+    if (open) $('#tsv').focus();
+  }
+  $('#paste').onclick = () => editor($('#sheet').hidden);
+  $('#cancel').onclick = () => {
+    editor(false);
+    $('#paste').focus();
+  };
+  $('#fill').onclick = () => {
+    if (
+      $('#tsv').value.trim() &&
+      !confirm(t('Replace the pasted rows with the sample?', '要用样例替换刚刚粘贴的内容吗？'))
+    )
+      return;
+    $('#tsv').value =
+      'case_id\tbefore\tafter\tcritical\tgroup\nsearch\tfail\tpass\t0\tread\ndelete\tpass\tfail\t1\twrite\nnotify\tpass\tpass\t0\twrite\n';
+    $('#sheetError').hidden = true;
+  };
+  $('#compare').onclick = () => {
+    let computed;
+    try {
+      computed = compareTable($('#tsv').value, pack.report.version, zh);
+    } catch (error) {
+      $('#sheetError').textContent = error.message;
+      $('#sheetError').hidden = false;
+      return;
+    }
+    report = computed;
+    origin = 'table';
+    demoIndex = -1;
+    $('#error').hidden = true;
+    editor(false);
+    redraw(true);
+    $('#title').focus();
+  };
+  $('#lang').onclick = () => {
+    zh = !zh;
+    redraw(false);
+  };
+  $('#open').onclick = () => $('#file').click();
+  $('#search').oninput = filterRows;
+  $('#group').onchange = (e) => {
+    group = e.target.value || null;
+    filterRows();
+  };
+  $('#prev').onclick = () => {
+    page--;
+    tableRows();
+  };
+  $('#next').onclick = () => {
+    page++;
+    tableRows();
+  };
+  $('#example').onchange = (e) => {
+    demoIndex = Number(e.target.value);
+    if (demoIndex < 0) return;
+    origin = sourceTag;
+    report = demos[demoIndex];
+    $('#error').hidden = true;
+    redraw(true);
+  };
+  $('#file').onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    e.target.value = '';
+    try {
+      if (file.size > 128 * 1024 * 1024) throw new Error('size');
+      const imported = JSON.parse(await file.text());
+      validate(imported);
+      editor(false);
+      report = imported;
+      origin = 'imported';
+      demoIndex = -1;
+      $('#error').hidden = true;
+      redraw(true);
+    } catch {
+      $('#error').textContent = t(
+        'Could not read a valid EvalTwins report.json up to 128 MiB. The previous report is still shown.',
+        '无法读取有效的 EvalTwins report.json（上限 128 MiB）。当前仍是上一份报告。',
+      );
+      $('#error').hidden = false;
+    }
+  };
+  $('#download').onclick = () => {
+    const link = el('a'),
+      url = URL.createObjectURL(
+        new Blob([JSON.stringify(report, null, 2) + '\n'], { type: 'application/json' }),
+      );
+    link.href = url;
+    link.download = 'report.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  redraw(true);
+})();
+</script>
+</body>
+</html>

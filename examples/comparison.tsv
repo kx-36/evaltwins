@@ -1,0 +1,4 @@
+case_id	before	after	critical	group
+search	fail	pass	0	read
+delete	pass	fail	1	write
+notify	pass	pass	0	write

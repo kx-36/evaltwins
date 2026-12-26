@@ -1,8 +1,7 @@
 import unittest
 
 from evaltwins import InputError, Policy, compare
-
-from .test_core import BAD, GOOD, SUITE, demo
+from tests.test_core import BAD, GOOD, SUITE, demo
 
 
 class PolicyTests(unittest.TestCase):

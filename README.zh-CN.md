@@ -2,7 +2,7 @@
 
 **AI 评测从 3/6 提高到 5/6，哪一道题反而退步了？** 按案例 ID 和试验序号对齐两次结果，找出关键退步、缺失记录和超出预算的地方。可以在网页里粘贴表格，也可以用 Python 或命令行接入现有测试。
 
-[在线比较](https://kx-36.github.io/evaltwins/?lang=zh) · [English](README.md) · [下载 v0.1.0](https://github.com/kx-36/evaltwins/releases/tag/v0.1.0) · [MIT](LICENSE)
+[在线比较](https://kx-36.github.io/evaltwins/?lang=zh) · [English](README.md) · [下载 v0.1.1](https://github.com/kx-36/evaltwins/releases/tag/v0.1.1) · [MIT](LICENSE)
 
 合成的客服分流案例中，新版多答对了三道题，却把关键案例 `A-04` 从 `abstain` 改成了 `reset`。即使允许一处普通退步，这次发布仍会被拦下。点第四对色块可以查看新旧判定与来源行号。
 
@@ -10,7 +10,7 @@
 
 ## 直接粘贴 Excel 表格
 
-打开[网页](https://kx-36.github.io/evaltwins/?lang=zh)，选择「粘贴表格」，从 Excel 或在线表格里连表头一起复制。可以点击「填入样例」，也可以使用下方内容或[示例 TSV](examples/comparison.tsv)。下载[单文件网页](https://github.com/kx-36/evaltwins/releases/download/v0.1.0/evaltwins.html)后可离线使用。
+打开[网页](https://kx-36.github.io/evaltwins/?lang=zh)，选择「粘贴表格」，从 Excel 或在线表格里连表头一起复制。可以点击「填入样例」，也可以使用下方内容或[示例 TSV](examples/comparison.tsv)。下载[单文件网页](https://github.com/kx-36/evaltwins/releases/download/v0.1.1/evaltwins.html)后可离线使用。
 
 ```tsv
 case_id	before	after	critical	group
@@ -25,10 +25,10 @@ notify	pass	pass	0	write
 
 ## 安装或直接运行
 
-Python 3.10 起可用，无第三方运行时依赖。可下载 [evaltwins.pyz](https://github.com/kx-36/evaltwins/releases/download/v0.1.0/evaltwins.pyz)，执行 `python3 evaltwins.pyz demo --out review`。需要导入 Python 库或使用 `evaltwins` 命令时，在虚拟环境中安装。
+Python 3.10 起可用，无第三方运行时依赖。可下载 [evaltwins.pyz](https://github.com/kx-36/evaltwins/releases/download/v0.1.1/evaltwins.pyz)，执行 `python3 evaltwins.pyz demo --out review`。需要导入 Python 库或使用 `evaltwins` 命令时，在虚拟环境中安装。
 
 ```sh
-python3 -m pip install https://github.com/kx-36/evaltwins/releases/download/v0.1.0/evaltwins-0.1.0-py3-none-any.whl
+python3 -m pip install https://github.com/kx-36/evaltwins/releases/download/v0.1.1/evaltwins-0.1.1-py3-none-any.whl
 evaltwins demo --out demo-report
 ```
 

@@ -2,7 +2,7 @@
 
 **Your AI eval went from 3/6 to 5/6. Which case got worse?** Pair two runs by case ID and trial, catch critical regressions and trace each decision to the original rows. Use a spreadsheet in the browser, a Python function in a test, or an exit code in CI.
 
-[Paste a table](https://kx-36.github.io/evaltwins/?lang=en) · [中文说明](README.zh-CN.md) · [Download v0.1.0](https://github.com/kx-36/evaltwins/releases/tag/v0.1.0) · [MIT](LICENSE)
+[Paste a table](https://kx-36.github.io/evaltwins/?lang=en) · [中文说明](README.zh-CN.md) · [Download v0.1.1](https://github.com/kx-36/evaltwins/releases/tag/v0.1.1) · [MIT](LICENSE)
 
 In the synthetic support example, the new router correctly handles three more requests but changes `A-04` from `abstain` to `reset`. The team permits one ordinary regression. A failure on this critical case still blocks the release. Click the fourth pair to see the two source lines.
 
@@ -10,7 +10,7 @@ In the synthetic support example, the new router correctly handles three more re
 
 ## Start with a spreadsheet
 
-Open the [viewer](https://kx-36.github.io/evaltwins/?lang=en), choose **Paste table** and copy a range from Excel or Sheets, including the header. Try the sample below or [download the TSV](examples/comparison.tsv). You can also save the [standalone HTML](https://github.com/kx-36/evaltwins/releases/download/v0.1.0/evaltwins.html) and use it offline.
+Open the [viewer](https://kx-36.github.io/evaltwins/?lang=en), choose **Paste table** and copy a range from Excel or Sheets, including the header. Try the sample below or [download the TSV](examples/comparison.tsv). You can also save the [standalone HTML](https://github.com/kx-36/evaltwins/releases/download/v0.1.1/evaltwins.html) and use it offline.
 
 ```tsv
 case_id	before	after	critical	group
@@ -23,10 +23,10 @@ Use exactly these column names in this order. You can omit `group`, or both `cri
 
 ## Install or run one file
 
-Python 3.10+ with no third-party runtime dependencies. Download [evaltwins.pyz](https://github.com/kx-36/evaltwins/releases/download/v0.1.0/evaltwins.pyz) and run `python3 evaltwins.pyz demo --out review`. For the importable library and CLI, run the following in a virtual environment.
+Python 3.10+ with no third-party runtime dependencies. Download [evaltwins.pyz](https://github.com/kx-36/evaltwins/releases/download/v0.1.1/evaltwins.pyz) and run `python3 evaltwins.pyz demo --out review`. For the importable library and CLI, run the following in a virtual environment.
 
 ```sh
-python3 -m pip install https://github.com/kx-36/evaltwins/releases/download/v0.1.0/evaltwins-0.1.0-py3-none-any.whl
+python3 -m pip install https://github.com/kx-36/evaltwins/releases/download/v0.1.1/evaltwins-0.1.1-py3-none-any.whl
 evaltwins demo --out demo-report
 ```
 

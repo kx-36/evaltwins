@@ -8,7 +8,7 @@ from decimal import Decimal, localcontext
 
 from .inputs import MISSING, InputError, Source, label, load_results, load_suite, number
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 CHANGES = ("win", "regression", "both_pass", "both_fail", "incomplete")
 
 

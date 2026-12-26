@@ -98,7 +98,10 @@ def _safe_json(data):
 def webpage(report: dict, *, examples=None) -> str:
     folder = files("evaltwins")
     source = folder.joinpath("view.html").read_text(encoding="utf-8")
-    source = source.replace("/*table*/", folder.joinpath("table.js").read_text(encoding="utf-8"))
+    for name in ("table", "validate"):
+        source = source.replace(
+            f"/*{name}*/", folder.joinpath(f"{name}.js").read_text(encoding="utf-8")
+        )
     for suffix in ("css", "js"):
         source = source.replace(
             "/*" + suffix + "*/", folder.joinpath("view." + suffix).read_text(encoding="utf-8")

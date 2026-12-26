@@ -12,9 +12,19 @@ def build(target: Path):
     target.parent.mkdir(parents=True, exist_ok=True)
     items = {"LICENSE": (ROOT / "LICENSE").read_bytes()}
     items["__main__.py"] = b"from evaltwins.cli import main\nraise SystemExit(main())\n"
-    for pattern in ("*.py", "view.*", "table.js", "sample/*.csv", "sample/*.jsonl"):
-        for file in PACKAGE.glob(pattern):
-            items[file.relative_to(ROOT).as_posix()] = file.read_bytes()
+    # Avoid bundling local trials or editor backups alongside the official demo.
+    assets = (
+        "sample/suite.csv",
+        "sample/before.jsonl",
+        "sample/after.jsonl",
+        "view.html",
+        "view.css",
+        "view.js",
+        "table.js",
+        "validate.js",
+    )
+    for file in (*PACKAGE.glob("*.py"), *(PACKAGE / name for name in assets)):
+        items[file.relative_to(ROOT).as_posix()] = file.read_bytes()
     # A fixed timestamp, mode and member order make repeated builds comparable.
     with ZipFile(target, "w") as archive:
         for name, data in sorted(items.items()):

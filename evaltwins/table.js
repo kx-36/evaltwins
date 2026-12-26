@@ -25,7 +25,7 @@ function compareTable(text, version, zh = false) {
   const yes = ['1', 'true'],
     no = ['0', 'false'];
   function validLabel(v, line) {
-    if (!v || v !== v.trim() || [...v].length > 160 || /[\p{Cc}\p{Cs}\p{Cf}\p{Zl}\p{Zp}]/u.test(v))
+    if (!validText(v))
       error(
         'Use a nonempty ID and group, at most 160 characters, without surrounding spaces.',
         '案例 ID 和分组需为 1 至 160 个字符，首尾不能有空格。',
@@ -69,18 +69,7 @@ function compareTable(text, version, zh = false) {
       error('Set critical to 1, 0, true or false.', '关键标记请使用 1、0、true 或 false。', line);
     const before = grade(old, line),
       after = grade(next, line);
-    const a = before.passed,
-      b = after.passed;
-    const change =
-      a === null || b === null
-        ? 'incomplete'
-        : a === b
-          ? a
-            ? 'both_pass'
-            : 'both_fail'
-          : b
-            ? 'win'
-            : 'regression';
+    const change = pairChange(before.passed, after.passed);
     return {
       case_id,
       trial: 1,
@@ -92,6 +81,59 @@ function compareTable(text, version, zh = false) {
       after,
     };
   });
+  const policy = {
+    repeats: 1,
+    max_regressions: 0,
+    min_pass_rate: null,
+    max_cost_usd: null,
+    max_p95_ms: null,
+    track_abstention: false,
+  };
+  return {
+    schema: 'evaltwins/v1',
+    version,
+    suite: { name: 'Table', mode: 'graded', cases: rows.length },
+    policy,
+    source_sha256: { suite: null, before: null, after: null },
+    include_labels: false,
+    source_format: 'table',
+    ...summarizeRows(rows, policy, 'Before', 'After'),
+    rows,
+  };
+}
+
+function validText(v, limit = 160) {
+  return (
+    typeof v === 'string' &&
+    v.length > 0 &&
+    v.length <= limit * 2 &&
+    v === v.trim() &&
+    [...v].length <= limit &&
+    !/[\p{Cc}\p{Cs}\p{Cf}\p{Zl}\p{Zp}]/u.test(v)
+  );
+}
+
+function pairChange(a, b) {
+  if (a === null || b === null) return 'incomplete';
+  if (a === b) return a ? 'both_pass' : 'both_fail';
+  return b ? 'win' : 'regression';
+}
+
+// Match core.py exactly, including comparisons where a single 10^-9 changes the decision.
+// Both pasted tables and imported reports go through this one set of rules.
+const scale = 1000000000n;
+function units(text) {
+  const [whole, fraction = ''] = text.split('.');
+  return BigInt(whole) * scale + BigInt(fraction.padEnd(9, '0'));
+}
+function decimalText(value) {
+  const fraction = String(value % scale)
+    .padStart(9, '0')
+    .replace(/0+$/, '');
+  return String(value / scale) + (fraction ? '.' + fraction : '');
+}
+
+function summarizeRows(rows, policy, beforeName, afterName) {
   function aggregate(part) {
     const counts = {
       win: 0,
@@ -123,10 +165,29 @@ function compareTable(text, version, zh = false) {
       p95_ms: null,
       latency_n: 0,
     };
+    let cost = 0n;
+    const times = [];
+    if (policy.track_abstention) {
+      stats.false_accepts = 0;
+      stats.false_refusals = 0;
+    }
     for (const row of rows) {
       const o = row[key];
       stats[o.status]++;
       if (o.status === 'ok') stats[o.passed ? 'passed' : 'failed']++;
+      if (o.mistake === 'false_accept') stats.false_accepts++;
+      if (o.mistake === 'false_refusal') stats.false_refusals++;
+      if (o.cost_usd !== null) {
+        stats.cost_n++;
+        cost += units(o.cost_usd);
+      }
+      if (o.latency_ms !== null) times.push(units(o.latency_ms));
+    }
+    if (stats.cost_n) stats.cost_usd = decimalText(cost);
+    stats.latency_n = times.length;
+    if (times.length) {
+      times.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+      stats.p95_ms = decimalText(times[Math.floor((95 * times.length - 1) / 100)]);
     }
     return stats;
   }
@@ -136,36 +197,30 @@ function compareTable(text, version, zh = false) {
     grouped.get(row.group).push(row);
   }
   const groups = Array.from(grouped, ([group, part]) => ({ group, ...aggregate(part) }));
-  const counts = aggregate(rows),
-    runs = { before: run('before', 'Before'), after: run('after', 'After') };
+  const counts = aggregate(rows);
+  const after = run('after', afterName);
+  const runs = { before: run('before', beforeName), after };
+  const required = rows.length;
   const reasons = [];
-  for (const [code, actual] of [
-    ['incomplete', counts.incomplete],
-    ['critical', counts.critical_failures],
-    ['regressions', counts.regression],
-  ])
-    if (actual) reasons.push({ code, actual, limit: 0 });
-  if (!runs.after.passed) reasons.push({ code: 'zero_passes', actual: 0, limit: 1 });
-  return {
-    schema: 'evaltwins/v1',
-    version,
-    decision: reasons.length ? 'BLOCK' : 'PASS',
-    reasons,
-    suite: { name: 'Table', mode: 'graded', cases: rows.length },
-    policy: {
-      repeats: 1,
-      max_regressions: 0,
-      min_pass_rate: null,
-      max_cost_usd: null,
-      max_p95_ms: null,
-      track_abstention: false,
-    },
-    source_sha256: { suite: null, before: null, after: null },
-    include_labels: false,
-    source_format: 'table',
-    counts,
-    runs,
-    groups,
-    rows,
-  };
+  const add = (code, actual, limit) => reasons.push({ code, actual, limit });
+  if (counts.incomplete) add('incomplete', counts.incomplete, 0);
+  if (counts.critical_failures) add('critical', counts.critical_failures, 0);
+  if (counts.regression > policy.max_regressions)
+    add('regressions', counts.regression, policy.max_regressions);
+  if (!after.passed) add('zero_passes', 0, 1);
+  if (
+    policy.min_pass_rate !== null &&
+    BigInt(after.passed) * scale < units(policy.min_pass_rate) * BigInt(required)
+  )
+    add('pass_rate', after.passed + '/' + required, policy.min_pass_rate);
+  for (const [name, metric, cap] of [
+    ['cost', 'cost_usd', policy.max_cost_usd],
+    ['latency', 'p95_ms', policy.max_p95_ms],
+  ]) {
+    if (cap === null) continue;
+    const n = after[name + '_n'];
+    if (n < required) add('missing_' + name, n, required);
+    else if (units(after[metric]) > units(cap)) add(metric, after[metric], cap);
+  }
+  return { decision: reasons.length ? 'BLOCK' : 'PASS', reasons, counts, groups, runs };
 }

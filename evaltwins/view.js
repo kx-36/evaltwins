@@ -420,116 +420,18 @@
             'Computed here with the default rules. Keep the original TSV to reproduce the check.',
             '按默认规则在本机比较。请保留原始 TSV 以供复核。',
           )
-        : t(
-            'Recorded decision. Rerun the CLI on the original inputs to verify it.',
-            '这里只展示报告中的判定。请用原始输入重新运行命令行工具核实。',
-          );
+        : origin === 'imported'
+          ? t(
+              'Rows and policy match the decision. Rerun the CLI on the original inputs to verify the data.',
+              '已核对明细、规则和判定是否一致。请用原始输入重跑命令行工具核实数据。',
+            )
+          : t(
+              'Recorded decision. Rerun the CLI on the original inputs to verify it.',
+              '这里只展示报告中的判定。请用原始输入重新运行命令行工具核实。',
+            );
     filterRows();
   }
 
-  // Imported reports are untrusted data. Never interpret their text as markup or code.
-  function validate(r) {
-    const need = (v) => {
-      if (!v) throw new Error('invalid');
-    };
-    const str = (x) => typeof x === 'string' && x.length > 0 && x.length <= 320;
-    const num = (x) => x == null || (typeof x === 'string' && /^\d{1,20}(\.\d{1,9})?$/.test(x));
-    need(
-      r?.schema === 'evaltwins/v1' && ['PASS', 'BLOCK'].includes(r.decision) && str(r.suite.name),
-    );
-    need(
-      Array.isArray(r.rows) &&
-        r.rows.length > 0 &&
-        r.rows.length <= 50000 &&
-        r.rows.length === r.counts.planned,
-    );
-    need(
-      Array.isArray(r.reasons) &&
-        r.reasons.length <= 12 &&
-        (r.decision === 'PASS') === (r.reasons.length === 0),
-    );
-    need(
-      Number.isSafeInteger(r.suite.cases) &&
-        Number.isSafeInteger(r.policy.repeats) &&
-        r.suite.cases * r.policy.repeats === r.rows.length,
-    );
-    need([r.policy.min_pass_rate, r.policy.max_cost_usd, r.policy.max_p95_ms].every(num));
-    need(Number.isSafeInteger(r.policy.max_regressions) && typeof r.include_labels === 'boolean');
-    for (const reason of r.reasons) {
-      need(
-        [
-          'critical',
-          'incomplete',
-          'regressions',
-          'zero_passes',
-          'pass_rate',
-          'missing_latency',
-          'missing_cost',
-          'p95_ms',
-          'cost_usd',
-        ].includes(reason.code),
-      );
-      for (const k of ['actual', 'limit']) need(typeof reason[k] === 'number' || str(reason[k]));
-    }
-    const pairs = new Set();
-    for (const row of r.rows) {
-      need(
-        str(row.case_id) &&
-          str(row.group) &&
-          typeof row.critical === 'boolean' &&
-          keys.includes(row.change),
-      );
-      need(
-        Number.isSafeInteger(row.suite_line) &&
-          Number.isSafeInteger(row.trial) &&
-          row.trial >= 1 &&
-          row.trial <= r.policy.repeats,
-      );
-      if (r.include_labels) need(str(row.expected));
-      const key = JSON.stringify([row.case_id, row.trial]);
-      need(!pairs.has(key));
-      pairs.add(key);
-      for (const o of [row.before, row.after]) {
-        need(['ok', 'error', 'timeout', 'missing', 'skipped'].includes(o.status));
-        need(o.status === 'ok' ? typeof o.passed === 'boolean' : o.passed === null);
-        need(o.status === 'missing' ? o.line === null : Number.isSafeInteger(o.line));
-        need([undefined, 'false_accept', 'false_refusal'].includes(o.mistake));
-        need(num(o.cost_usd) && num(o.latency_ms));
-        if (o.actual != null) need(str(o.actual));
-      }
-      const a = row.before.passed,
-        b = row.after.passed;
-      need(
-        row.change ===
-          (a == null || b == null
-            ? 'incomplete'
-            : a === b
-              ? a
-                ? 'both_pass'
-                : 'both_fail'
-              : b
-                ? 'win'
-                : 'regression'),
-      );
-    }
-    for (const change of keys)
-      need(r.counts[change] === r.rows.filter((x) => x.change === change).length);
-    for (const k of ['before', 'after']) {
-      const run = r.runs[k];
-      need(str(run.name) && num(run.cost_usd) && num(run.p95_ms));
-      need(
-        run.passed === r.rows.filter((x) => x[k].passed === true).length &&
-          run.failed === r.rows.filter((x) => x[k].passed === false).length,
-      );
-      need(
-        run.ok === run.passed + run.failed &&
-          Number.isSafeInteger(run.cost_n) &&
-          Number.isSafeInteger(run.latency_n),
-      );
-      if (r.policy.track_abstention)
-        need(Number.isSafeInteger(run.false_accepts) && Number.isSafeInteger(run.false_refusals));
-    }
-  }
   function editor(open) {
     $('#sheet').hidden = !open;
     $('#paste').setAttribute('aria-expanded', String(open));
@@ -600,8 +502,9 @@
     e.target.value = '';
     try {
       if (file.size > 128 * 1024 * 1024) throw new Error('size');
-      const imported = JSON.parse(await file.text());
-      validate(imported);
+      const utf8 = new TextDecoder('utf-8', { fatal: true });
+      const imported = JSON.parse(utf8.decode(await file.arrayBuffer()));
+      validateReport(imported);
       editor(false);
       report = imported;
       origin = 'imported';
@@ -610,8 +513,8 @@
       redraw(true);
     } catch {
       $('#error').textContent = t(
-        'Could not read a valid EvalTwins report.json up to 128 MiB. The previous report is still shown.',
-        '无法读取有效的 EvalTwins report.json（上限 128 MiB）。当前仍是上一份报告。',
+        'Check the report format, rows and decision (128 MiB maximum). The previous report is still shown.',
+        '请检查报告格式、明细和判定是否一致（上限 128 MiB）。当前仍是上一份报告。',
       );
       $('#error').hidden = false;
     }

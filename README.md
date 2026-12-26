@@ -127,7 +127,9 @@ assert report["counts"]["win"] == 1
 
 The core never sends model requests. The web app processes files in the page. Reports omit raw labels by default, but keep IDs, groups, names, verdicts, source positions, metrics and any tracked mistake categories. `--include-labels` adds predictions and answers to HTML and JSON. The built-in synthetic demo uses this option. Review all artifacts before sharing.
 
-The viewer displays a recorded decision when opening JSON. Re-run the CLI on original inputs to verify it. The `evaltwins/v1` schema is versioned. File hashes identify the supplied bytes and do not verify their origin.
+When you open an `evaltwins/v1` JSON file, the viewer recomputes totals, budget checks and the release decision from its rows and policy. It rejects inconsistent results, unknown fields and raw labels in a redacted report. If a file is rejected, the previous report stays visible and available for download.
+
+This checks internal consistency only. Re-run the CLI on the original inputs to verify the data. File hashes identify the supplied bytes and do not verify their origin.
 
 ## Development
 

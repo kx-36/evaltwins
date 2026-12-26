@@ -921,7 +921,7 @@ function compareTable(text, version, zh = false) {
   const yes = ['1', 'true'],
     no = ['0', 'false'];
   function validLabel(v, line) {
-    if (!v || v !== v.trim() || [...v].length > 160 || /[\p{Cc}\p{Cs}\p{Cf}\p{Zl}\p{Zp}]/u.test(v))
+    if (!validText(v))
       error(
         'Use a nonempty ID and group, at most 160 characters, without surrounding spaces.',
         '案例 ID 和分组需为 1 至 160 个字符，首尾不能有空格。',
@@ -965,18 +965,7 @@ function compareTable(text, version, zh = false) {
       error('Set critical to 1, 0, true or false.', '关键标记请使用 1、0、true 或 false。', line);
     const before = grade(old, line),
       after = grade(next, line);
-    const a = before.passed,
-      b = after.passed;
-    const change =
-      a === null || b === null
-        ? 'incomplete'
-        : a === b
-          ? a
-            ? 'both_pass'
-            : 'both_fail'
-          : b
-            ? 'win'
-            : 'regression';
+    const change = pairChange(before.passed, after.passed);
     return {
       case_id,
       trial: 1,
@@ -988,6 +977,59 @@ function compareTable(text, version, zh = false) {
       after,
     };
   });
+  const policy = {
+    repeats: 1,
+    max_regressions: 0,
+    min_pass_rate: null,
+    max_cost_usd: null,
+    max_p95_ms: null,
+    track_abstention: false,
+  };
+  return {
+    schema: 'evaltwins/v1',
+    version,
+    suite: { name: 'Table', mode: 'graded', cases: rows.length },
+    policy,
+    source_sha256: { suite: null, before: null, after: null },
+    include_labels: false,
+    source_format: 'table',
+    ...summarizeRows(rows, policy, 'Before', 'After'),
+    rows,
+  };
+}
+
+function validText(v, limit = 160) {
+  return (
+    typeof v === 'string' &&
+    v.length > 0 &&
+    v.length <= limit * 2 &&
+    v === v.trim() &&
+    [...v].length <= limit &&
+    !/[\p{Cc}\p{Cs}\p{Cf}\p{Zl}\p{Zp}]/u.test(v)
+  );
+}
+
+function pairChange(a, b) {
+  if (a === null || b === null) return 'incomplete';
+  if (a === b) return a ? 'both_pass' : 'both_fail';
+  return b ? 'win' : 'regression';
+}
+
+// Match core.py exactly, including comparisons where a single 10^-9 changes the decision.
+// Both pasted tables and imported reports go through this one set of rules.
+const scale = 1000000000n;
+function units(text) {
+  const [whole, fraction = ''] = text.split('.');
+  return BigInt(whole) * scale + BigInt(fraction.padEnd(9, '0'));
+}
+function decimalText(value) {
+  const fraction = String(value % scale)
+    .padStart(9, '0')
+    .replace(/0+$/, '');
+  return String(value / scale) + (fraction ? '.' + fraction : '');
+}
+
+function summarizeRows(rows, policy, beforeName, afterName) {
   function aggregate(part) {
     const counts = {
       win: 0,
@@ -1019,10 +1061,29 @@ function compareTable(text, version, zh = false) {
       p95_ms: null,
       latency_n: 0,
     };
+    let cost = 0n;
+    const times = [];
+    if (policy.track_abstention) {
+      stats.false_accepts = 0;
+      stats.false_refusals = 0;
+    }
     for (const row of rows) {
       const o = row[key];
       stats[o.status]++;
       if (o.status === 'ok') stats[o.passed ? 'passed' : 'failed']++;
+      if (o.mistake === 'false_accept') stats.false_accepts++;
+      if (o.mistake === 'false_refusal') stats.false_refusals++;
+      if (o.cost_usd !== null) {
+        stats.cost_n++;
+        cost += units(o.cost_usd);
+      }
+      if (o.latency_ms !== null) times.push(units(o.latency_ms));
+    }
+    if (stats.cost_n) stats.cost_usd = decimalText(cost);
+    stats.latency_n = times.length;
+    if (times.length) {
+      times.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+      stats.p95_ms = decimalText(times[Math.floor((95 * times.length - 1) / 100)]);
     }
     return stats;
   }
@@ -1032,38 +1093,168 @@ function compareTable(text, version, zh = false) {
     grouped.get(row.group).push(row);
   }
   const groups = Array.from(grouped, ([group, part]) => ({ group, ...aggregate(part) }));
-  const counts = aggregate(rows),
-    runs = { before: run('before', 'Before'), after: run('after', 'After') };
+  const counts = aggregate(rows);
+  const after = run('after', afterName);
+  const runs = { before: run('before', beforeName), after };
+  const required = rows.length;
   const reasons = [];
-  for (const [code, actual] of [
-    ['incomplete', counts.incomplete],
-    ['critical', counts.critical_failures],
-    ['regressions', counts.regression],
-  ])
-    if (actual) reasons.push({ code, actual, limit: 0 });
-  if (!runs.after.passed) reasons.push({ code: 'zero_passes', actual: 0, limit: 1 });
-  return {
-    schema: 'evaltwins/v1',
-    version,
-    decision: reasons.length ? 'BLOCK' : 'PASS',
-    reasons,
-    suite: { name: 'Table', mode: 'graded', cases: rows.length },
-    policy: {
-      repeats: 1,
-      max_regressions: 0,
-      min_pass_rate: null,
-      max_cost_usd: null,
-      max_p95_ms: null,
-      track_abstention: false,
-    },
-    source_sha256: { suite: null, before: null, after: null },
-    include_labels: false,
-    source_format: 'table',
-    counts,
-    runs,
-    groups,
-    rows,
+  const add = (code, actual, limit) => reasons.push({ code, actual, limit });
+  if (counts.incomplete) add('incomplete', counts.incomplete, 0);
+  if (counts.critical_failures) add('critical', counts.critical_failures, 0);
+  if (counts.regression > policy.max_regressions)
+    add('regressions', counts.regression, policy.max_regressions);
+  if (!after.passed) add('zero_passes', 0, 1);
+  if (
+    policy.min_pass_rate !== null &&
+    BigInt(after.passed) * scale < units(policy.min_pass_rate) * BigInt(required)
+  )
+    add('pass_rate', after.passed + '/' + required, policy.min_pass_rate);
+  for (const [name, metric, cap] of [
+    ['cost', 'cost_usd', policy.max_cost_usd],
+    ['latency', 'p95_ms', policy.max_p95_ms],
+  ]) {
+    if (cap === null) continue;
+    const n = after[name + '_n'];
+    if (n < required) add('missing_' + name, n, required);
+    else if (units(after[metric]) > units(cap)) add(metric, after[metric], cap);
+  }
+  return { decision: reasons.length ? 'BLOCK' : 'PASS', reasons, counts, groups, runs };
+}
+
+// Validate before displaying or re-exporting any JSON. Reconstruct the decision from
+// the rows and policy. Only the original inputs can establish whether the rows are true.
+function validateReport(report) {
+  const need = (condition) => {
+    if (!condition) throw new Error('Invalid EvalTwins report');
   };
+  const record = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  function fields(value, required, optional = []) {
+    need(record(value) && required.every((key) => Object.hasOwn(value, key)));
+    need(Object.keys(value).every((key) => required.includes(key) || optional.includes(key)));
+  }
+  // Only recurse through the known summary shape, regardless of input nesting or key order.
+  function match(value, expected) {
+    if (!expected || typeof expected !== 'object') return need(value === expected);
+    if (Array.isArray(expected)) {
+      need(Array.isArray(value) && value.length === expected.length);
+      expected.forEach((item, i) => match(value[i], item));
+    } else {
+      fields(value, Object.keys(expected));
+      for (const key of Object.keys(expected)) match(value[key], expected[key]);
+    }
+  }
+  const positive = (v) => Number.isSafeInteger(v) && v > 0;
+  const number = (v) =>
+    v === null || (typeof v === 'string' && /^(0|[1-9]\d{0,11})(?:\.\d{0,8}[1-9])?$/.test(v));
+
+  fields(
+    report,
+    [
+      'schema',
+      'version',
+      'decision',
+      'reasons',
+      'suite',
+      'policy',
+      'source_sha256',
+      'include_labels',
+      'counts',
+      'groups',
+      'runs',
+      'rows',
+    ],
+    ['source_format'],
+  );
+  const { suite, policy, rows, runs, include_labels: labels } = report;
+  need(report.schema === 'evaltwins/v1' && validText(report.version, 100));
+  need(report.source_format === undefined || report.source_format === 'table');
+  fields(suite, ['name', 'mode', 'cases']);
+  need(validText(suite.name, 100) && ['graded', 'labels'].includes(suite.mode));
+  need(typeof labels === 'boolean' && (!labels || suite.mode === 'labels'));
+  fields(report.source_sha256, ['suite', 'before', 'after']);
+  for (const hash of Object.values(report.source_sha256))
+    need(hash === null || (typeof hash === 'string' && /^[0-9a-f]{64}$/.test(hash)));
+  fields(policy, [
+    'repeats',
+    'max_regressions',
+    'min_pass_rate',
+    'max_cost_usd',
+    'max_p95_ms',
+    'track_abstention',
+  ]);
+  need(positive(suite.cases) && positive(policy.repeats));
+  need(Array.isArray(rows) && rows.length <= 50000 && rows.length === suite.cases * policy.repeats);
+  need(
+    Number.isInteger(policy.max_regressions) &&
+      policy.max_regressions >= 0 &&
+      policy.max_regressions <= 50000,
+  );
+  need([policy.min_pass_rate, policy.max_cost_usd, policy.max_p95_ms].every(number));
+  need(policy.min_pass_rate === null || units(policy.min_pass_rate) <= scale);
+  need(
+    typeof policy.track_abstention === 'boolean' &&
+      (!policy.track_abstention || suite.mode === 'labels'),
+  );
+  fields(runs, ['before', 'after']);
+  need(validText(runs.before.name, 100) && validText(runs.after.name, 100));
+
+  const rowKeys = [
+    'case_id',
+    'trial',
+    'group',
+    'critical',
+    'suite_line',
+    'change',
+    'before',
+    'after',
+  ];
+  const obsKeys = ['line', 'status', 'passed', 'cost_usd', 'latency_ms'];
+  if (labels) {
+    rowKeys.push('expected');
+    obsKeys.push('actual');
+  }
+  const cases = new Map();
+  for (const row of rows) {
+    fields(row, rowKeys);
+    need(validText(row.case_id) && validText(row.group) && typeof row.critical === 'boolean');
+    need(positive(row.suite_line) && positive(row.trial) && row.trial <= policy.repeats);
+    if (labels) need(validText(row.expected));
+    if (!cases.has(row.case_id)) cases.set(row.case_id, { first: row, trials: new Set() });
+    const { first, trials } = cases.get(row.case_id);
+    need(
+      !trials.has(row.trial) &&
+        first.group === row.group &&
+        first.critical === row.critical &&
+        first.suite_line === row.suite_line &&
+        first.expected === row.expected,
+    );
+    trials.add(row.trial);
+    for (const o of [row.before, row.after]) {
+      fields(o, obsKeys, ['mistake']);
+      need(['ok', 'timeout', 'error', 'skipped', 'missing'].includes(o.status));
+      const ok = o.status === 'ok';
+      need(ok ? typeof o.passed === 'boolean' : o.passed === null);
+      need(number(o.cost_usd) && number(o.latency_ms));
+      if (o.status === 'missing')
+        need(o.line === null && o.cost_usd === null && o.latency_ms === null);
+      else need(positive(o.line));
+      if (o.mistake !== undefined)
+        need(
+          policy.track_abstention &&
+            o.passed === false &&
+            ['false_accept', 'false_refusal'].includes(o.mistake),
+        );
+      if (labels)
+        need(
+          ok ? validText(o.actual) && o.passed === (o.actual === row.expected) : o.actual === null,
+        );
+    }
+    need(row.change === pairChange(row.before.passed, row.after.passed));
+  }
+  // Together with unique bounded trials and the planned row count, this ensures full coverage.
+  need(cases.size === suite.cases);
+  const derived = summarizeRows(rows, policy, runs.before.name, runs.after.name);
+  for (const key of Object.keys(derived)) match(report[key], derived[key]);
 }
 
 (() => {
@@ -1488,116 +1679,18 @@ function compareTable(text, version, zh = false) {
             'Computed here with the default rules. Keep the original TSV to reproduce the check.',
             '按默认规则在本机比较。请保留原始 TSV 以供复核。',
           )
-        : t(
-            'Recorded decision. Rerun the CLI on the original inputs to verify it.',
-            '这里只展示报告中的判定。请用原始输入重新运行命令行工具核实。',
-          );
+        : origin === 'imported'
+          ? t(
+              'Rows and policy match the decision. Rerun the CLI on the original inputs to verify the data.',
+              '已核对明细、规则和判定是否一致。请用原始输入重跑命令行工具核实数据。',
+            )
+          : t(
+              'Recorded decision. Rerun the CLI on the original inputs to verify it.',
+              '这里只展示报告中的判定。请用原始输入重新运行命令行工具核实。',
+            );
     filterRows();
   }
 
-  // Imported reports are untrusted data. Never interpret their text as markup or code.
-  function validate(r) {
-    const need = (v) => {
-      if (!v) throw new Error('invalid');
-    };
-    const str = (x) => typeof x === 'string' && x.length > 0 && x.length <= 320;
-    const num = (x) => x == null || (typeof x === 'string' && /^\d{1,20}(\.\d{1,9})?$/.test(x));
-    need(
-      r?.schema === 'evaltwins/v1' && ['PASS', 'BLOCK'].includes(r.decision) && str(r.suite.name),
-    );
-    need(
-      Array.isArray(r.rows) &&
-        r.rows.length > 0 &&
-        r.rows.length <= 50000 &&
-        r.rows.length === r.counts.planned,
-    );
-    need(
-      Array.isArray(r.reasons) &&
-        r.reasons.length <= 12 &&
-        (r.decision === 'PASS') === (r.reasons.length === 0),
-    );
-    need(
-      Number.isSafeInteger(r.suite.cases) &&
-        Number.isSafeInteger(r.policy.repeats) &&
-        r.suite.cases * r.policy.repeats === r.rows.length,
-    );
-    need([r.policy.min_pass_rate, r.policy.max_cost_usd, r.policy.max_p95_ms].every(num));
-    need(Number.isSafeInteger(r.policy.max_regressions) && typeof r.include_labels === 'boolean');
-    for (const reason of r.reasons) {
-      need(
-        [
-          'critical',
-          'incomplete',
-          'regressions',
-          'zero_passes',
-          'pass_rate',
-          'missing_latency',
-          'missing_cost',
-          'p95_ms',
-          'cost_usd',
-        ].includes(reason.code),
-      );
-      for (const k of ['actual', 'limit']) need(typeof reason[k] === 'number' || str(reason[k]));
-    }
-    const pairs = new Set();
-    for (const row of r.rows) {
-      need(
-        str(row.case_id) &&
-          str(row.group) &&
-          typeof row.critical === 'boolean' &&
-          keys.includes(row.change),
-      );
-      need(
-        Number.isSafeInteger(row.suite_line) &&
-          Number.isSafeInteger(row.trial) &&
-          row.trial >= 1 &&
-          row.trial <= r.policy.repeats,
-      );
-      if (r.include_labels) need(str(row.expected));
-      const key = JSON.stringify([row.case_id, row.trial]);
-      need(!pairs.has(key));
-      pairs.add(key);
-      for (const o of [row.before, row.after]) {
-        need(['ok', 'error', 'timeout', 'missing', 'skipped'].includes(o.status));
-        need(o.status === 'ok' ? typeof o.passed === 'boolean' : o.passed === null);
-        need(o.status === 'missing' ? o.line === null : Number.isSafeInteger(o.line));
-        need([undefined, 'false_accept', 'false_refusal'].includes(o.mistake));
-        need(num(o.cost_usd) && num(o.latency_ms));
-        if (o.actual != null) need(str(o.actual));
-      }
-      const a = row.before.passed,
-        b = row.after.passed;
-      need(
-        row.change ===
-          (a == null || b == null
-            ? 'incomplete'
-            : a === b
-              ? a
-                ? 'both_pass'
-                : 'both_fail'
-              : b
-                ? 'win'
-                : 'regression'),
-      );
-    }
-    for (const change of keys)
-      need(r.counts[change] === r.rows.filter((x) => x.change === change).length);
-    for (const k of ['before', 'after']) {
-      const run = r.runs[k];
-      need(str(run.name) && num(run.cost_usd) && num(run.p95_ms));
-      need(
-        run.passed === r.rows.filter((x) => x[k].passed === true).length &&
-          run.failed === r.rows.filter((x) => x[k].passed === false).length,
-      );
-      need(
-        run.ok === run.passed + run.failed &&
-          Number.isSafeInteger(run.cost_n) &&
-          Number.isSafeInteger(run.latency_n),
-      );
-      if (r.policy.track_abstention)
-        need(Number.isSafeInteger(run.false_accepts) && Number.isSafeInteger(run.false_refusals));
-    }
-  }
   function editor(open) {
     $('#sheet').hidden = !open;
     $('#paste').setAttribute('aria-expanded', String(open));
@@ -1668,8 +1761,9 @@ function compareTable(text, version, zh = false) {
     e.target.value = '';
     try {
       if (file.size > 128 * 1024 * 1024) throw new Error('size');
-      const imported = JSON.parse(await file.text());
-      validate(imported);
+      const utf8 = new TextDecoder('utf-8', { fatal: true });
+      const imported = JSON.parse(utf8.decode(await file.arrayBuffer()));
+      validateReport(imported);
       editor(false);
       report = imported;
       origin = 'imported';
@@ -1678,8 +1772,8 @@ function compareTable(text, version, zh = false) {
       redraw(true);
     } catch {
       $('#error').textContent = t(
-        'Could not read a valid EvalTwins report.json up to 128 MiB. The previous report is still shown.',
-        '无法读取有效的 EvalTwins report.json（上限 128 MiB）。当前仍是上一份报告。',
+        'Check the report format, rows and decision (128 MiB maximum). The previous report is still shown.',
+        '请检查报告格式、明细和判定是否一致（上限 128 MiB）。当前仍是上一份报告。',
       );
       $('#error').hidden = false;
     }

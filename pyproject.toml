@@ -25,7 +25,10 @@ Demo = "https://kx-36.github.io/evaltwins/"
 packages = ["evaltwins"]
 
 [tool.setuptools.package-data]
-evaltwins = ["sample/*.csv","sample/*.jsonl","view.html","view.css","view.js","table.js"]
+evaltwins = [
+    "sample/suite.csv", "sample/before.jsonl", "sample/after.jsonl",
+    "view.html", "view.css", "view.js", "table.js", "validate.js",
+]
 
 [tool.ruff]
 line-length = 100

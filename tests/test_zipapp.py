@@ -34,6 +34,8 @@ class ArchiveTests(unittest.TestCase):
             doc = (folder / "saved/index.html").read_text(encoding="utf-8")
             self.assertIn("function compareTable(", doc)
             self.assertNotIn("/*table*/", doc)
+            self.assertIn("function validateReport(", doc)
+            self.assertNotIn("/*validate*/", doc)
             self.assertEqual(run("init", "input").returncode, 0)
             self.assertEqual(run("init", "input").returncode, 2)
             self.assertEqual(
